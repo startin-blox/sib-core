@@ -17,6 +17,43 @@ import type {
 } from './FederatedCatalogueAPIWrapper.ts';
 import type { DcatService, Destination, Source } from './interfaces.ts';
 
+/** An item fetched during a delta update, with the metadata to cache for it. */
+interface FetchedItem {
+  resource: any;
+  metadata: CacheItemMetadata;
+}
+
+/**
+ * `true` when `candidate` describes a version at least as recent as
+ * `reference`. Equal versions keep the item listed last.
+ */
+function isAtLeastAsRecent(
+  candidate: CacheItemMetadata,
+  reference: CacheItemMetadata,
+): boolean {
+  const candidateUpload = candidate.uploadDatetime ?? '';
+  const referenceUpload = reference.uploadDatetime ?? '';
+  if (candidateUpload !== referenceUpload) {
+    return candidateUpload > referenceUpload;
+  }
+  return (candidate.statusDatetime ?? '') >= (reference.statusDatetime ?? '');
+}
+
+/**
+ * Several hashes can share the same @id, when the server lists an old and a
+ * new version of an item together: keep the new version only.
+ */
+function keepLatestVersions(fetched: FetchedItem[]): FetchedItem[] {
+  const latest = new Map<string, FetchedItem>();
+  for (const item of fetched) {
+    const current = latest.get(item.metadata.resourceId);
+    if (!current || isAtLeastAsRecent(item.metadata, current.metadata)) {
+      latest.set(item.metadata.resourceId, item);
+    }
+  }
+  return [...latest.values()];
+}
+
 /**
  * Check if auth element has a valid authenticated session
  * Uses the auth element's isAuthenticated() method if available, otherwise checks localStorage
@@ -499,7 +536,7 @@ export class FederatedCatalogueStore implements IStore<any> {
       if (!resource['@id']) {
         resource['@id'] = this.buildContainerId();
       }
-      if (!resource['ldp:contains']) {
+      if (!Array.isArray(resource['ldp:contains'])) {
         resource['ldp:contains'] = [];
       }
 
@@ -549,75 +586,123 @@ export class FederatedCatalogueStore implements IStore<any> {
 
       // Fetch new and updated items
       const toFetch = [...newHashes, ...updatedHashes];
-      const newMetadata: CacheItemMetadata[] = [];
+      const fetched: FetchedItem[] = [];
 
-      if (toFetch.length > 0) {
-        for (const hash of toFetch) {
-          try {
-            const sd: Source | null =
-              await this.fcApi.getSelfDescriptionByHash(hash);
-            if (sd) {
-              const mappedResource = this.mapSourceToDestination(sd, {
-                temsServiceBase: this.cfg.temsServiceBase as string,
-                temsCategoryBase: this.cfg.temsCategoryBase as string,
-                temsImageBase: this.cfg.temsImageBase as string,
-                temsProviderBase: this.cfg.temsProviderBase as string,
-              });
-
-              // Find and remove old version if updated
-              if (updatedHashes.includes(hash)) {
-                const index = resource['ldp:contains'].findIndex(
-                  (r: any) => r['@id'] === mappedResource['@id'],
-                );
-                if (index !== -1) {
-                  resource['ldp:contains'].splice(index, 1);
-                }
-              }
-
-              // Add new/updated item
-              resource['ldp:contains'].push(mappedResource);
-
-              // Track metadata
-              const apiItem = apiList.items.find(i => i.meta.sdHash === hash);
-              if (apiItem) {
-                newMetadata.push({
-                  sdHash: hash,
-                  uploadDatetime: apiItem.meta.uploadDatetime,
-                  statusDatetime: apiItem.meta.statusDatetime,
-                  cachedAt: Date.now(),
-                  resourceId: mappedResource['@id'],
-                });
-              }
-            }
-          } catch (error) {
-            console.error(
-              `[FederatedCatalogueStore] Error fetching hash ${hash}:`,
-              error,
-            );
+      for (const hash of toFetch) {
+        try {
+          const sd: Source | null =
+            await this.fcApi.getSelfDescriptionByHash(hash);
+          const apiItem = items.find(i => i.meta.sdHash === hash);
+          if (!sd || !apiItem) {
+            throw new Error(`No self description returned for hash ${hash}`);
           }
+
+          const mappedResource = this.mapSourceToDestination(sd, {
+            temsServiceBase: this.cfg.temsServiceBase as string,
+            temsCategoryBase: this.cfg.temsCategoryBase as string,
+            temsImageBase: this.cfg.temsImageBase as string,
+            temsProviderBase: this.cfg.temsProviderBase as string,
+          });
+
+          fetched.push({
+            resource: mappedResource,
+            metadata: {
+              sdHash: hash,
+              uploadDatetime: apiItem.meta.uploadDatetime,
+              statusDatetime: apiItem.meta.statusDatetime,
+              cachedAt: Date.now(),
+              resourceId: mappedResource['@id'],
+            },
+          });
+        } catch (error) {
+          console.error(
+            `[FederatedCatalogueStore] Error fetching hash ${hash}:`,
+            error,
+          );
         }
       }
 
-      // Remove deleted items from metadata
-      if (deletedHashes.length > 0) {
-        // Note: We keep items in resource for safety (conservative approach)
-        // In production, you might want to implement actual removal using hash-to-id mapping
-        this.metadataManager.removeItems(deletedHashes);
+      // A new or changed item that cannot be read may be the new version of an
+      // item that looks deleted: no deletion is applied in this update, the
+      // next one tries again. The items that were read are still added.
+      if (fetched.length < toFetch.length) {
+        console.warn(
+          '[FederatedCatalogueStore] Delta update incomplete, no item is removed',
+        );
+        if (fetched.length === 0) {
+          return this.buildOutputContainer(resource, targetType);
+        }
+        deletedHashes.length = 0;
       }
 
-      // Update localStorage cache with resource and metadata
-      if (newMetadata.length > 0) {
-        this.metadataManager.updateCache(resource, newMetadata);
+      // @id of the items the server still lists, and of the cached versions
+      // replaced by a freshly fetched one.
+      const listedIds = new Set<string>();
+      const replacedIds = new Set<string>();
+      const fetchedHashes = new Set(fetched.map(item => item.metadata.sdHash));
+
+      for (const hash of apiHashes) {
+        if (fetchedHashes.has(hash)) continue;
+        const cachedMeta = this.metadataManager.getItemMetadata(hash);
+        if (cachedMeta?.resourceId) listedIds.add(cachedMeta.resourceId);
+      }
+
+      for (const item of fetched) {
+        listedIds.add(item.metadata.resourceId);
+        replacedIds.add(item.metadata.resourceId);
+        const previousMeta = this.metadataManager.getItemMetadata(
+          item.metadata.sdHash,
+        );
+        if (previousMeta?.resourceId) replacedIds.add(previousMeta.resourceId);
+      }
+
+      // An item is removed only when no hash that is still listed has its @id:
+      // the server may list an old and a new version of the same item together.
+      const idsToRemove = new Set<string>();
+      for (const hash of deletedHashes) {
+        const cachedMeta = this.metadataManager.getItemMetadata(hash);
+        const id = cachedMeta?.resourceId;
+        if (id && !listedIds.has(id)) idsToRemove.add(id);
+      }
+
+      const updatedResource: Resource = {
+        ...resource,
+        'ldp:contains': [
+          ...resource['ldp:contains'].filter(
+            (item: any) =>
+              !idsToRemove.has(item?.['@id']) &&
+              !replacedIds.has(item?.['@id']),
+          ),
+          ...keepLatestVersions(fetched).map(item => item.resource),
+        ],
+      };
+
+      // Drop the deleted items from the metadata, then save the container
+      // without them. A full localStorage must not lose the data: the store
+      // still returns it, only the cache is left out of date.
+      try {
+        if (deletedHashes.length > 0) {
+          this.metadataManager.removeItems(deletedHashes);
+        }
+        this.metadataManager.updateCache(
+          updatedResource,
+          fetched.map(item => item.metadata),
+        );
+      } catch (error) {
+        console.error(
+          '[FederatedCatalogueStore] Error saving the localStorage cache:',
+          error,
+        );
       }
 
       document.dispatchEvent(
         new CustomEvent('save', {
-          detail: { resource: { '@id': resource?.['@id'] } },
+          detail: { resource: { '@id': updatedResource?.['@id'] } },
           bubbles: true,
         }),
       );
 
-      return this.buildOutputContainer(resource, targetType);
+      return this.buildOutputContainer(updatedResource, targetType);
     } catch (error) {
       console.error(
         '[FederatedCatalogueStore] Delta update failed, falling back to full fetch:',

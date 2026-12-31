@@ -245,24 +245,36 @@ export class LocalStorageCacheMetadataManager {
       return false;
     }
 
+    // Look the resource ids up before deleting the metadata: once a hash is
+    // gone, its resourceId can no longer be read.
+    const resourceIdsToRemove = new Set<string>();
+    for (const hash of sdHashes) {
+      const meta = cacheData.items.get(hash);
+      if (meta) {
+        resourceIdsToRemove.add(meta.resourceId);
+      }
+    }
+
     // Remove from metadata
     for (const hash of sdHashes) {
       cacheData.items.delete(hash);
     }
 
-    // Remove from resource by matching resourceId
-    if (cacheData.resource?.['ldp:contains']) {
-      const resourceIdsToRemove = new Set<string>();
-      for (const hash of sdHashes) {
-        const meta = cacheData.items.get(hash);
-        if (meta) {
-          resourceIdsToRemove.add(meta.resourceId);
-        }
-      }
+    // Several hashes can share the same @id (the server may list an old and a
+    // new version of an item together): an item only leaves the container when
+    // no hash that is still listed has its @id.
+    for (const meta of cacheData.items.values()) {
+      resourceIdsToRemove.delete(meta.resourceId);
+    }
 
+    // Remove from resource by matching resourceId
+    if (
+      resourceIdsToRemove.size > 0 &&
+      Array.isArray(cacheData.resource?.['ldp:contains'])
+    ) {
       cacheData.resource['ldp:contains'] = cacheData.resource[
         'ldp:contains'
-      ].filter((item: any) => !resourceIdsToRemove.has(item['@id']));
+      ].filter((item: any) => !resourceIdsToRemove.has(item?.['@id']));
     }
 
     return this.setCacheData(cacheData);
