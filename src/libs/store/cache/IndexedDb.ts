@@ -2,6 +2,48 @@ import { isUrlOrRelativePath } from '../../helpers.ts';
 import type { Resource } from '../shared/types.ts';
 import type { CacheManagerInterface } from './CacheManager.ts';
 
+const DB_NAME = 'CacheManagerDB';
+/**
+ * Version 1 stored the resources flat, with '@id' renamed to 'id', which
+ * overwrote a resource property named 'id'. Resources are now stored as
+ * { id, resource } records, so the content of version 1 is dropped.
+ */
+const DB_VERSION = 2;
+const RESOURCES_STORE = 'resources';
+const URL_TO_ID_STORE = 'urlToId';
+/** Index of the URL → @id mappings, to delete every mapping of an @id. */
+const ID_INDEX = 'id';
+
+/** Record of the `resources` store: the @id is the key, the resource is kept untouched. */
+interface StoredResource {
+  id: string;
+  resource?: Resource;
+}
+
+/** Record of the `urlToId` store. */
+interface StoredUrlMapping {
+  url: string;
+  id: string;
+}
+
+/** Returned by `deepUnwrap` for a value IndexedDB cannot clone. */
+const UNCLONEABLE = Symbol('uncloneable');
+
+function isPlainObject(value: object): boolean {
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  } catch {
+    return false;
+  }
+}
+
+/** Path of a property, used to report the value which cannot be stored. */
+function childPath(path: string, key: string | number): string {
+  if (typeof key === 'number') return `${path}[${key}]`;
+  return path ? `${path}.${key}` : key;
+}
+
 /**
  * A centralized cache manager for JSON-LD resources, backed by IndexedDB.
  *
@@ -18,49 +60,97 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   // --- INTERNAL HELPERS --------------------------------------------------
 
   /**
-   * Convert a Resource to the stored shape: move '@id' -> 'id'.
+   * Build the record stored for a resource: its @id is the key, the resource
+   * itself is stored as is, so a property named `id` is not overwritten.
    */
-  private toStored(resource: Resource): any {
-    if (!resource) return resource;
-    const { ['@id']: atId, ...rest } = resource;
-    const result = this.deepUnwrap({ ...rest, id: atId });
-    return result;
+  private toStored(id: string, resource: Resource): StoredResource {
+    const unwrapped = this.deepUnwrap(resource, '');
+    return {
+      id,
+      resource: unwrapped === UNCLONEABLE ? undefined : unwrapped,
+    };
   }
 
   /**
-   * Recursively unwraps an object, converting it to a plain object.
-   * This is useful for removing any non-cloneable properties like DOM nodes,
-   * functions, or other complex types that cannot be stored in IndexedDB.
-   * @param obj
-   * @returns plain object
+   * Recursively converts a value to data IndexedDB can store: arrays and plain
+   * objects are copied, any other value is kept as is when it can be cloned.
+   * A value which cannot be cloned is dropped and reported with `console.warn`
+   * instead of being silently discarded.
+   *
+   * @param value - value to convert
+   * @param path - path of the value in the resource, used to report it
+   * @returns the storable value, or UNCLONEABLE when it cannot be stored
    */
-  private deepUnwrap(obj: any): any {
-    if (obj === null || typeof obj !== 'object') return obj;
+  private deepUnwrap(value: any, path: string): any {
+    if (value === null || typeof value !== 'object') {
+      if (typeof value === 'function' || typeof value === 'symbol')
+        return this.uncloneable(path, value);
+      return value;
+    }
 
-    if (Array.isArray(obj)) {
-      return obj.map(this.deepUnwrap);
+    if (Array.isArray(value)) {
+      const items: any[] = [];
+      for (const [index, item] of value.entries()) {
+        const unwrapped = this.deepUnwrap(item, childPath(path, index));
+        if (unwrapped !== UNCLONEABLE) items.push(unwrapped);
+      }
+      return items;
+    }
+
+    // Dates, Maps, DOM nodes, class instances... are cloneable or not as a whole.
+    if (!isPlainObject(value))
+      return this.isCloneable(value) ? value : this.uncloneable(path, value);
+
+    let keys: (string | symbol)[];
+    try {
+      keys = Reflect.ownKeys(value);
+    } catch (error) {
+      return this.uncloneable(path, error);
     }
 
     const plain: any = {};
-    for (const key of Reflect.ownKeys(obj)) {
-      const value = obj[key as keyof typeof obj];
+    for (const key of keys) {
+      const keyPath = childPath(path, String(key));
+      let property: any;
       try {
-        plain[key] = this.deepUnwrap(value);
-      } catch {
-        // Ignore non-cloneable values like DOM nodes, symbols, etc.
+        property = value[key as keyof typeof value];
+      } catch (error) {
+        this.warnUncloneable(keyPath, error);
+        continue;
       }
+      const unwrapped = this.deepUnwrap(property, keyPath);
+      if (unwrapped !== UNCLONEABLE) plain[key] = unwrapped;
     }
 
     return plain;
   }
 
+  private uncloneable(path: string, value: any): typeof UNCLONEABLE {
+    this.warnUncloneable(path, value);
+    return UNCLONEABLE;
+  }
+
+  private warnUncloneable(path: string, value: any): void {
+    console.warn(
+      `[CacheManager] Value at "${path || '<resource>'}" cannot be stored in IndexedDB, it is dropped from the cache`,
+      value,
+    );
+  }
+
+  private isCloneable(value: any): boolean {
+    try {
+      structuredClone(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
-   * Convert stored record back to Resource: move 'id' -> '@id'.
+   * Convert a stored record back to the Resource it holds.
    */
-  private toResource(stored: any): Resource {
-    if (!stored) return stored;
-    const { id, ...rest } = stored;
-    return { '@id': id, ...rest };
+  private toResource(record: StoredResource | undefined): Resource | undefined {
+    return record?.resource;
   }
 
   /**
@@ -68,22 +158,30 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   private openDb(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('CacheManagerDB', 1);
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains('resources')) {
-          // Store JSON-LD resources under keyPath "@id"
-          db.createObjectStore('resources', { keyPath: 'id' });
+        // Records of the previous version cannot be read with the new shape,
+        // dropping them is cheaper than migrating them.
+        for (const storeName of [RESOURCES_STORE, URL_TO_ID_STORE]) {
+          if (db.objectStoreNames.contains(storeName))
+            db.deleteObjectStore(storeName);
         }
-        if (!db.objectStoreNames.contains('urlToId')) {
-          // Store URL-to-@id mappings under keyPath "url"
-          db.createObjectStore('urlToId', { keyPath: 'url' });
-        }
+        // Store JSON-LD resources under keyPath "id"
+        db.createObjectStore(RESOURCES_STORE, { keyPath: 'id' });
+        // Store URL-to-@id mappings under keyPath "url"
+        const urlToId = db.createObjectStore(URL_TO_ID_STORE, {
+          keyPath: 'url',
+        });
+        urlToId.createIndex(ID_INDEX, 'id', { unique: false });
       };
 
       request.onsuccess = () => {
-        resolve(request.result);
+        const db = request.result;
+        // Let a newer version of the library upgrade the database
+        db.onversionchange = () => db.close();
+        resolve(db);
       };
       request.onerror = () => {
         reject(request.error);
@@ -92,29 +190,50 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   }
 
   /**
+   * Resolves with the result of an IndexedDB request.
+   */
+  private request<T>(request: IDBRequest<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  /**
+   * Resolves when the given transaction is committed.
+   */
+  private transactionDone(tx: IDBTransaction): Promise<void> {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () =>
+        reject(tx.error ?? new Error('[CacheManager] Transaction aborted'));
+    });
+  }
+
+  /**
+   * Reads the record stored for an @id.
+   */
+  private async getRecord(id: string): Promise<StoredResource | undefined> {
+    const db = await this.dbPromise;
+    const tx = db.transaction(RESOURCES_STORE, 'readonly');
+    return (await this.request(tx.objectStore(RESOURCES_STORE).get(id))) as
+      | StoredResource
+      | undefined;
+  }
+
+  // --- CACHE MANAGER API -------------------------------------------------
+
+  /**
    * Retrieves a cached resource based on its URL.
    *
-   * @param id - The @id of the resource (URI, URN, or UUID).
+   * @param url - The URL the resource was fetched from.
    * @returns A Promise that resolves to the Resource, or undefined if not found.
    */
   async getByUrl(url: string): Promise<Resource | undefined> {
-    const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('urlToId', 'readonly');
-      const store = tx.objectStore('urlToId');
-      const req = store.get(url);
-      req.onsuccess = () => {
-        const mapping = req.result as { url: string; id: string } | undefined;
-        if (!mapping) return resolve(undefined);
-        const resTx = db.transaction('resources', 'readonly');
-        const resStore = resTx.objectStore('resources');
-        const getRes = resStore.get(mapping.id);
-        getRes.onsuccess = () =>
-          resolve(this.toResource(getRes.result as Resource | undefined));
-        getRes.onerror = () => reject(getRes.error);
-      };
-      req.onerror = () => reject(req.error);
-    });
+    const id = await this.getIdByUrl(url);
+    if (!id) return undefined;
+    return this.toResource(await this.getRecord(id));
   }
 
   /**
@@ -124,18 +243,7 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    * @returns A Promise that resolves to the Resource, or undefined if not found.
    */
   async getById(id: string): Promise<Resource | undefined> {
-    const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('resources', 'readonly');
-      const store = tx.objectStore('resources');
-      const request = store.get(id);
-      request.onsuccess = () => {
-        resolve(this.toResource(request.result as Resource | undefined));
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
-    });
+    return this.toResource(await this.getRecord(id));
   }
 
   /**
@@ -147,47 +255,12 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    * @returns A Promise that resolves to the Resource, or undefined if not found.
    */
   async get(ref: string): Promise<Resource | undefined> {
-    const db = await this.dbPromise;
+    const record = await this.getRecord(ref);
+    if (record) return this.toResource(record);
 
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(['resources', 'urlToId'], 'readonly');
-      const resourcesStore = tx.objectStore('resources');
-      const urlToIdStore = tx.objectStore('urlToId');
-
-      // First, try to get by id directly
-      const getResourceReq = resourcesStore.get(ref);
-      getResourceReq.onsuccess = () => {
-        const resource = getResourceReq.result as Resource | undefined;
-        if (resource) {
-          resolve(resource);
-        } else {
-          // If not found by id, try resolving ref as a URL
-          const getIdReq = urlToIdStore.get(ref);
-          getIdReq.onsuccess = () => {
-            const mapping = getIdReq.result as
-              | { url: string; id: string }
-              | undefined;
-            if (mapping) {
-              const getByIdReq = resourcesStore.get(mapping.id);
-              getByIdReq.onsuccess = () => {
-                resolve(getByIdReq.result as Resource | undefined);
-              };
-              getByIdReq.onerror = () => {
-                reject(getByIdReq.error);
-              };
-            } else {
-              resolve(undefined);
-            }
-          };
-          getIdReq.onerror = () => {
-            reject(getIdReq.error);
-          };
-        }
-      };
-      getResourceReq.onerror = () => {
-        reject(getResourceReq.error);
-      };
-    });
+    const id = await this.getIdByUrl(ref);
+    if (!id) return undefined;
+    return this.toResource(await this.getRecord(id));
   }
 
   /**
@@ -197,17 +270,8 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   async length(): Promise<number> {
     const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('resources', 'readonly');
-      const store = tx.objectStore('resources');
-      const countReq = store.count();
-      countReq.onsuccess = () => {
-        resolve(countReq.result);
-      };
-      countReq.onerror = () => {
-        reject(countReq.error);
-      };
-    });
+    const tx = db.transaction(RESOURCES_STORE, 'readonly');
+    return this.request(tx.objectStore(RESOURCES_STORE).count());
   }
 
   /**
@@ -218,35 +282,28 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    * @param resource - The JSON-LD resource to store. Must contain a valid `@id`.
    */
   async set(url: string, resource: Resource): Promise<void> {
-    const id = resource['@id'];
+    const id = resource?.['@id'];
     if (!id) {
       console.warn('[CacheManager] Resource has no @id', resource);
       return;
     }
 
+    const stored = this.toStored(id, await resource);
     const db = await this.dbPromise;
-    return new Promise(async (resolve, reject) => {
-      const tx = db.transaction(['resources', 'urlToId'], 'readwrite');
-      const resourcesStore = tx.objectStore('resources');
-      const urlToIdStore = tx.objectStore('urlToId');
-      const putResReq = resourcesStore.put(this.toStored(await resource));
-      putResReq.onerror = () => {
-        reject(putResReq.error);
-      };
+    const tx = db.transaction([RESOURCES_STORE, URL_TO_ID_STORE], 'readwrite');
+    const done = this.transactionDone(tx);
+    try {
+      tx.objectStore(RESOURCES_STORE).put(stored);
 
       // Put the URL → @id mapping
-      const putMapReq = urlToIdStore.put({ url, id });
-      putMapReq.onerror = () => {
-        reject(putMapReq.error);
-      };
-
-      tx.oncomplete = () => {
-        resolve();
-      };
-      tx.onerror = () => {
-        reject(tx.error);
-      };
-    });
+      const mapping: StoredUrlMapping = { url, id };
+      tx.objectStore(URL_TO_ID_STORE).put(mapping);
+    } catch (error) {
+      // Rejecting `done` must not surface as an unhandled rejection
+      await done.catch(() => undefined);
+      throw error;
+    }
+    await done;
   }
 
   /**
@@ -270,45 +327,11 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    * @returns A Promise that resolves to true if the resource exists, false otherwise.
    */
   async has(urlOrId: string): Promise<boolean> {
-    const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(['resources', 'urlToId'], 'readonly');
-      const resourcesStore = tx.objectStore('resources');
-      const urlToIdStore = tx.objectStore('urlToId');
+    if (await this.getRecord(urlOrId)) return true;
 
-      // First, check if it exists as an @id
-      const getResReq = resourcesStore.get(urlOrId);
-      getResReq.onsuccess = () => {
-        if (getResReq.result) {
-          resolve(true);
-        } else {
-          // Otherwise, try to resolve as a URL
-          const getIdReq = urlToIdStore.get(urlOrId);
-          getIdReq.onsuccess = () => {
-            const mapping = getIdReq.result as
-              | { url: string; id: string }
-              | undefined;
-            if (mapping) {
-              const getByIdReq = resourcesStore.get(mapping.id);
-              getByIdReq.onsuccess = () => {
-                resolve(!!getByIdReq.result);
-              };
-              getByIdReq.onerror = () => {
-                reject(getByIdReq.error);
-              };
-            } else {
-              resolve(false);
-            }
-          };
-          getIdReq.onerror = () => {
-            reject(getIdReq.error);
-          };
-        }
-      };
-      getResReq.onerror = () => {
-        reject(getResReq.error);
-      };
-    });
+    const id = await this.getIdByUrl(urlOrId);
+    if (!id) return false;
+    return !!(await this.getRecord(id));
   }
 
   /**
@@ -319,20 +342,11 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   async getIdByUrl(url: string): Promise<string | undefined> {
     const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('urlToId', 'readonly');
-      const store = tx.objectStore('urlToId');
-      const request = store.get(url);
-      request.onsuccess = () => {
-        const result = request.result as
-          | { url: string; id: string }
-          | undefined;
-        resolve(result ? result.id : undefined);
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
-    });
+    const tx = db.transaction(URL_TO_ID_STORE, 'readonly');
+    const mapping = (await this.request(
+      tx.objectStore(URL_TO_ID_STORE).get(url),
+    )) as StoredUrlMapping | undefined;
+    return mapping?.id;
   }
 
   /**
@@ -340,66 +354,40 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   async clear(): Promise<void> {
     const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(['resources', 'urlToId'], 'readwrite');
-      tx.objectStore('resources').clear();
-      tx.objectStore('urlToId').clear();
-      tx.oncomplete = () => {
-        resolve();
-      };
-      tx.onerror = () => {
-        reject(tx.error);
-      };
-    });
+    const tx = db.transaction([RESOURCES_STORE, URL_TO_ID_STORE], 'readwrite');
+    const done = this.transactionDone(tx);
+    tx.objectStore(RESOURCES_STORE).clear();
+    tx.objectStore(URL_TO_ID_STORE).clear();
+    await done;
   }
 
   /**
    * Removes a resource from the cache by @id or original fetch URL.
-   * Both the resource record and its URL mapping (if applicable) will be removed.
+   * Both the resource record and every URL mapping of its @id will be removed.
    *
    * @param idOrUrl - The @id or URL of the resource to delete.
    * @returns A Promise that resolves to true if the resource was found and deleted, false otherwise.
    */
   async delete(idOrUrl: string): Promise<boolean> {
-    const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(['resources', 'urlToId'], 'readwrite');
-      const resourcesStore = tx.objectStore('resources');
-      const urlToIdStore = tx.objectStore('urlToId');
+    const record = await this.getRecord(idOrUrl);
+    const id = record ? idOrUrl : await this.getIdByUrl(idOrUrl);
+    if (!id) return false;
+    if (!record && !(await this.getRecord(id))) return false;
 
-      // First, check if idOrUrl is an @id in the resources store
-      const getByIdReq = resourcesStore.get(idOrUrl);
-      getByIdReq.onsuccess = () => {
-        const resource = getByIdReq.result as Resource | undefined;
-        if (resource) {
-          // Delete by @id
-          resourcesStore.delete(idOrUrl);
-          // Also attempt to delete any URL key that exactly matches idOrUrl
-          urlToIdStore.delete(idOrUrl);
-          tx.oncomplete = () => resolve(true);
-        } else {
-          // Otherwise, treat idOrUrl as a URL and see if there's a mapping
-          const getIdReq = urlToIdStore.get(idOrUrl);
-          getIdReq.onsuccess = () => {
-            const mapping = getIdReq.result as
-              | { url: string; id: string }
-              | undefined;
-            if (mapping) {
-              resourcesStore.delete(mapping.id);
-              urlToIdStore.delete(idOrUrl);
-              tx.oncomplete = () => resolve(true);
-            } else {
-              resolve(false);
-            }
-          };
-          getIdReq.onerror = () => {
-            reject(getIdReq.error);
-          };
-        }
-      };
-      getByIdReq.onerror = () => {
-        reject(getByIdReq.error);
-      };
-    });
+    const db = await this.dbPromise;
+    const tx = db.transaction([RESOURCES_STORE, URL_TO_ID_STORE], 'readwrite');
+    const done = this.transactionDone(tx);
+    const urlToIdStore = tx.objectStore(URL_TO_ID_STORE);
+
+    // Every URL mapping of the @id must go, or linkUrlWithId would never
+    // cache the URL again.
+    const urls = await this.request(
+      urlToIdStore.index(ID_INDEX).getAllKeys(id),
+    );
+    tx.objectStore(RESOURCES_STORE).delete(id);
+    for (const url of urls) urlToIdStore.delete(url);
+
+    await done;
+    return true;
   }
 }
