@@ -1,6 +1,6 @@
 # Getting started
 
-> Before you begin, please review [our contribution guidelines](https://git.startinblox.com/documentation/doc/wikis/Contribution-guidelines):)
+> Before you begin, please review [our contribution guidelines](https://github.com/startin-blox/sib-core/blob/master/CONTRIBUTING.md):)
 
 This documentation is intended for developers who wish to contribute to the core of the framework.
 
