@@ -91,3 +91,168 @@ await cache.set(url, resource);
 const found = await cache.get(url);
 const size = await store.cache.length();
 ```
+
+## Package entry points
+
+`package.json` now declares an `exports` map; 2.0 had none. The sections below
+compare the `master` branch (2.0) with this branch.
+
+| specifier | file | source |
+| --- | --- | --- |
+| `@startinblox/core` | `dist/index.js` | `src/index.ts` |
+| `@startinblox/core/store` | `dist/store.js` | `src/store.ts` |
+| `@startinblox/core/helpers` | `dist/helpers.js` | `src/libs/helpers.ts` |
+
+Effect: `@startinblox/core/store` and `@startinblox/core/helpers` now resolve.
+Deep imports such as `@startinblox/core/dist/store.js` or
+`@startinblox/core/dist/libs/store/store.js` no longer resolve, because a
+package with an `exports` map only exposes the specifiers it lists: an
+application importing the store or the helpers that way must switch to the two
+subpaths.
+
+## Exports of `src/index.ts`
+
+| | exports |
+| --- | --- |
+| Removed | `store` |
+| Added | `StoreService`, `StoreType`, `AuthFetchResolver`, `DEFAULT_AUTH_SELECTORS`, `DspCatalogDisplay`, `EdcAssetsDisplay` |
+
+The other exports are unchanged: the `solid-*` components, the mixins,
+`AttributeMixins`, `CallbackMixins`, `TemplateAdditionMixins`,
+`TemplatesDependenciesMixins`, `Templates`, `Sib`, `SolidTemplateElement`,
+`widgetFactory`, `newWidgetFactory`, `BaseWidgetMixin`, `Helpers`,
+`baseContext`, `html`, `render`, `ifDefined`, `until`, `unsafeHTML`.
+
+Effect: `import { store } from '@startinblox/core'` gives `undefined`, so the
+first call on it throws `TypeError: Cannot read properties of undefined`. Use
+`StoreService.getInstance()` instead, as described above.
+
+## Exports of `src/store.ts`
+
+2.0 exported `baseContext` and `store`. The entry point now exports
+`baseContext`, `sibStore`, `StoreService`, `StoreType`, `SEMANTIZER`,
+`hasQueryIndex`, `hasQueryIndexConjunction` and `hasSetLocalData`. It also
+exports the types `ConjunctionQueryOptions`, `Container`, `GetDataArgs`,
+`IStore`, `LimitedResource`, `Resource`, `StoreConfig` and `StoreInstance`,
+which are compile-time only.
+
+Effect: `import { store } from '@startinblox/core/store'` gives `undefined`;
+use `sibStore`. The `Resource` type moved from `src/mixins/interfaces.ts`
+(commented out there) to `src/libs/store/shared/types.ts`, so an import of the
+old path no longer type-checks.
+
+`baseContext` changed:
+
+| term | 2.0 | now |
+| --- | --- | --- |
+| `dcat` | `https://www.w3.org/ns/dcat3.jsonld#` | `http://www.w3.org/ns/dcat#` |
+| `tems` | – | `https://cdn.startinblox.com/owl/tems.jsonld#` |
+
+Effect: a predicate expanded from a `dcat:` term carries another IRI, so
+resources, requests and filter queries that matched the dcat3 IRI now match the
+dcat one.
+
+## Exports of `src/libs/helpers.ts`
+
+Unchanged: `AsyncIterableBuilder`, `asyncQuerySelector`,
+`asyncQuerySelectorAll`, `compare`, `default`, `defineComponent`,
+`doesResourceContainList`, `domIsReady`, `evalTemplateString`,
+`findClosingBracketMatchIndex`, `fuzzyCompare`, `generalComparator`,
+`getRawContext`, `importCSS`, `importInlineCSS`, `importJS`,
+`isUrlOrRelativePath`, `loadScript`, `mergeContexts`, `normalizeContext`,
+`parseFieldsString`, `setDeepProperty`, `stringToDom`,
+`transformArrayToContainer`, `uniqID`.
+
+`src/helpers.ts` is new and re-exports them with `export *`, so it does not
+carry the default export. It is not a build entry: `@startinblox/core/helpers`
+is `dist/helpers.js`, built from `src/libs/helpers.ts`, default export
+included.
+
+Effect: none.
+
+## Tags and attributes of the custom elements
+
+No tag was removed or renamed, and no observed attribute was removed. Two tags
+are new; they are registered as soon as `@startinblox/core` is imported:
+
+| tag | observed attributes |
+| --- | --- |
+| `dsp-catalog-display` | `api-gateway`, `api-key`, `consumer-connector`, `default-widget`, `fields`, `providers`, `show-provider-filter`, `show-stats` |
+| `edc-assets-display` | `api-key`, `connector-uri`, `default-widget`, `fields` |
+
+Attributes added to the tags that already existed:
+
+| attribute | tags |
+| --- | --- |
+| `store` | `solid-ac-checker`, `solid-delete`, `solid-display`, `solid-form`, `solid-form-search`, `solid-lang`, `solid-member-add`, `solid-member-delete`, `solid-membership`, `solid-table` |
+| `data-rdf-type`, `data-src-index`, `data-src-profile` | `solid-display`, `solid-table` |
+
+`store` is also observed by the widget tags built with the `editable`,
+`multiple`, `multipleselect` and `range` template dependencies, and by the
+widget that `solid-widget` registers, because they compose `store-mixin`.
+`filtered-on` accepts a third value, `index`; its default is still `client`.
+
+Effect: existing markup keeps working, since the new attributes were inert in
+2.0. `store` is read now, though: an element with `store="name"` uses the store
+registered under that name by `StoreService` (an unknown name logs a warning
+and falls back to the default store), and `solid-display` passes it on to the
+children it renders. An application that used a `store` attribute for its own
+purpose must rename it.
+
+`traversal-search-mixin` is new in `src/mixins`, but no element uses it and it
+is not exported: it changes nothing for an application.
+
+## `window.sibStore` and other globals
+
+| global | 2.0 | now |
+| --- | --- | --- |
+| `window.sibStore` | default store, assigned at import when absent | same instance, owned by `StoreService` |
+| `window.sib.store` | – | `{ ldp, service, type, hasQueryIndex, hasSetLocalData, hasQueryIndexConjunction }` |
+| `SEMANTIZER`, `SEMANTIZER_INDEX_LOADER`, `SEMANTIZER_QUAD_STREAM_LOADER` | – | defined on `globalThis` |
+| `window.process`, `window.global` | – | shims, added when absent |
+| `sib-core:loaded` (window event) | – | dispatched when an LDP store is created, with the store in `event.detail.store` |
+| `window.fetchTranslationPromise`, `window.cachePropsSearchFilter` | defined | unchanged |
+
+Effects:
+
+- An instance an application assigned to `window.sibStore` before importing
+  the package is still reused. `StoreService` owns the default store now:
+  `StoreService.init()` and `StoreService.addStore('default', …)` change the
+  store the components use without touching `window.sibStore`, so an
+  application that reconfigures the default store and then reads
+  `window.sibStore` gets the store created at import time. Read it with
+  `StoreService.getInstance()` or `StoreService.getStore(name)` instead.
+- `window.sib.store.ldp` is the default store, `window.sib.store.service` is
+  `StoreService`, `window.sib.store.type` is `StoreType` and the three other
+  members are the type guards exported by `@startinblox/core/store`.
+- The `SEMANTIZER*` globals are defined only when absent, and they are not
+  writable: an application that assigns `SEMANTIZER = …` after loading the
+  package throws a `TypeError` in strict mode (ES modules).
+- `src/libs/polyfills.ts` (`Array.prototype.flat`,
+  `Element.prototype.toggleAttribute`) is no longer imported by the entry
+  points. An application that relied on the package for these two polyfills
+  must load its own.
+
+## Other store methods that became asynchronous
+
+`store.cacheResource()` and `store.subscribeChildren()` return promises too,
+like `store.get()`, `store.clearCache()` and `store.getNestedResources()`.
+
+On a resource, `getList()`, `getListAndCacheIt()`, `getDcatDataset()`,
+`getLdpContains()`, `getContainerList()` and `clearCache()` return promises.
+
+Effect: application code calling them must `await` the result. Without `await`,
+`getContainerList()` yields a pending promise instead of the array (or `null`),
+which is truthy and has neither `length` nor `map`.
+
+## Members of the store that were removed or changed
+
+| member | 2.0 | now | effect |
+| --- | --- | --- | --- |
+| `store.getSession()` | promise of the session | removed | `store.getSession()` throws `TypeError: store.getSession is not a function` |
+| `store.session` | promise read from `<sib-auth>` | not set by the LDP store | `await store.session` is `undefined`; `<solid-membership>` reads it, so it renders nothing unless a store exposing `session` is configured |
+| `store.fetch` | promise of a fetch function, used for authenticated requests only | fetch function `(input, init) => Promise<Response>`, used for every request | `await store.fetch` gives the function, not a response: call `await store.fetch(url, init)`. Requests go through the fetch of the auth element as soon as one is in the DOM |
+| `store.cache` | `CacheManager`, synchronous | `CacheManagerInterface`, asynchronous | see "The cache manager was renamed and is asynchronous" |
+| `StoreOptions.fetchMethod` | `Promise<any>` | fetch function | a store built with a promise throws `TypeError: … .bind is not a function` |
+| `store.queryIndex()`, `store.queryIndexConjunction()` | – | `Promise<any[]>` | additive |
+| `getData()`, `_fetch()`, `_updateResource()` | – | trailing `bypassLoadingList` argument | additive |
