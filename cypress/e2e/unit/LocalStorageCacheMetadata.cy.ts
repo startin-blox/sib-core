@@ -656,6 +656,83 @@ describe('LocalStorageCacheMetadataManager', () => {
     });
   });
 
+  describe('removeItems - cached resource', () => {
+    const cachedIds = () =>
+      manager.getResource()?.['ldp:contains'].map((item: any) => item['@id']);
+
+    beforeEach(() => {
+      manager.updateCache(
+        {
+          '@id': 'test-container',
+          'ldp:contains': [
+            { '@id': 'urn:uuid:test-resource-1', name: 'One' },
+            { '@id': 'urn:uuid:test-resource-2', name: 'Two' },
+            { '@id': 'urn:uuid:test-resource-3', name: 'Three' },
+          ],
+        },
+        [
+          {
+            resourceId: 'urn:uuid:test-resource-1',
+            sdHash: 'hash1',
+            uploadDatetime: '2024-01-01T00:00:00Z',
+            statusDatetime: '2024-01-01T00:00:00Z',
+            cachedAt: Date.now(),
+          },
+          {
+            resourceId: 'urn:uuid:test-resource-2',
+            sdHash: 'hash2',
+            uploadDatetime: '2024-01-02T00:00:00Z',
+            statusDatetime: '2024-01-02T00:00:00Z',
+            cachedAt: Date.now(),
+          },
+          {
+            resourceId: 'urn:uuid:test-resource-3',
+            sdHash: 'hash3',
+            uploadDatetime: '2024-01-03T00:00:00Z',
+            statusDatetime: '2024-01-03T00:00:00Z',
+            cachedAt: Date.now(),
+          },
+        ],
+      );
+    });
+
+    it('drops the removed item from the cached resource', () => {
+      const success = manager.removeItems(['hash2']);
+      expect(success).to.be.true;
+
+      expect(cachedIds()).to.deep.equal([
+        'urn:uuid:test-resource-1',
+        'urn:uuid:test-resource-3',
+      ]);
+      expect(manager.getCacheMetadata()?.items.has('hash2')).to.be.false;
+    });
+
+    it('drops every removed item from the cached resource', () => {
+      const success = manager.removeItems(['hash1', 'hash3']);
+      expect(success).to.be.true;
+
+      expect(cachedIds()).to.deep.equal(['urn:uuid:test-resource-2']);
+    });
+
+    it('empties the cached resource when every item is removed', () => {
+      const success = manager.removeItems(['hash1', 'hash2', 'hash3']);
+      expect(success).to.be.true;
+
+      expect(cachedIds()).to.deep.equal([]);
+    });
+
+    it('keeps the cached resource untouched for unknown hashes', () => {
+      const success = manager.removeItems(['nonexistent']);
+      expect(success).to.be.true;
+
+      expect(cachedIds()).to.deep.equal([
+        'urn:uuid:test-resource-1',
+        'urn:uuid:test-resource-2',
+        'urn:uuid:test-resource-3',
+      ]);
+    });
+  });
+
   describe('clear', () => {
     it('removes cache metadata from localStorage', () => {
       manager.updateCache({ '@id': 'test-container', 'ldp:contains': [] }, [

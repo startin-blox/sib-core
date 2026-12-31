@@ -245,24 +245,26 @@ export class LocalStorageCacheMetadataManager {
       return false;
     }
 
+    // Resolve the resource ids first: once the metadata entries are dropped
+    // there is no way to know which container items they pointed at.
+    const resourceIdsToRemove = new Set<string>();
+    for (const hash of sdHashes) {
+      const meta = cacheData.items.get(hash);
+      if (meta?.resourceId) {
+        resourceIdsToRemove.add(meta.resourceId);
+      }
+    }
+
     // Remove from metadata
     for (const hash of sdHashes) {
       cacheData.items.delete(hash);
     }
 
     // Remove from resource by matching resourceId
-    if (cacheData.resource?.['ldp:contains']) {
-      const resourceIdsToRemove = new Set<string>();
-      for (const hash of sdHashes) {
-        const meta = cacheData.items.get(hash);
-        if (meta) {
-          resourceIdsToRemove.add(meta.resourceId);
-        }
-      }
-
+    if (Array.isArray(cacheData.resource?.['ldp:contains'])) {
       cacheData.resource['ldp:contains'] = cacheData.resource[
         'ldp:contains'
-      ].filter((item: any) => !resourceIdsToRemove.has(item['@id']));
+      ].filter((item: any) => !resourceIdsToRemove.has(item?.['@id']));
     }
 
     return this.setCacheData(cacheData);

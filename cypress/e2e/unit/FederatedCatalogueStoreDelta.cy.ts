@@ -608,14 +608,14 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
           uploadDatetime: '2024-01-01T00:00:00Z',
           statusDatetime: '2024-01-01T00:00:00Z',
           cachedAt: Date.now(),
-          resourceId: 'urn:uuid:test-resource-1',
+          resourceId: 'https://tems.example.com/services/kept/',
         },
         {
           sdHash: 'hash-deleted',
           uploadDatetime: '2024-01-01T00:00:00Z',
           statusDatetime: '2024-01-01T00:00:00Z',
           cachedAt: Date.now(),
-          resourceId: 'urn:uuid:test-resource-2',
+          resourceId: 'https://tems.example.com/services/deleted/',
         },
       ]);
 
@@ -641,12 +641,166 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
 
       cy.wait('@fcList');
 
-      cy.wrap(resultPromise).then(() => {
-        // Note: Current implementation doesn't remove items from container
-        // for safety (conservative approach), but metadata is updated
+      cy.wrap(resultPromise).then((result: any) => {
+        // The deleted item is gone from the returned container...
+        expect(
+          result['ldp:contains'].map((item: any) => item.name),
+        ).to.deep.equal(['Kept Service']);
+
+        // ...and from the cached resource
+        const cachedIds = metadataManager
+          ?.getResource()
+          ['ldp:contains'].map((item: any) => item['@id']);
+        expect(cachedIds).to.deep.equal([
+          'https://tems.example.com/services/kept/',
+        ]);
+
         const knownHashes = metadataManager?.getKnownHashes();
         expect(knownHashes?.has('hash-kept')).to.be.true;
         expect(knownHashes?.has('hash-deleted')).to.be.false;
+      });
+    });
+
+    it('removes items deleted on the server even when nothing else changed', () => {
+      const fc = (path: string) =>
+        `${mockConfig.endpoint?.replace(/\/$/, '')}${path}`;
+
+      store = new FederatedCatalogueStore(mockConfig);
+      const metadataManager = (store as any).metadataManager;
+
+      metadataManager?.updateCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            {
+              '@id': 'urn:uuid:only',
+              '@type': 'tems:Service',
+              name: 'Only Service',
+            },
+          ],
+          permissions: ['view'],
+        },
+        [
+          {
+            sdHash: 'hash-only',
+            uploadDatetime: '2024-01-01T00:00:00Z',
+            statusDatetime: '2024-01-01T00:00:00Z',
+            cachedAt: Date.now(),
+            resourceId: 'urn:uuid:only',
+          },
+        ],
+      );
+
+      // Everything was deleted server side
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: { items: [] },
+      }).as('fcList');
+
+      const resultPromise = store.getData({
+        targetType: 'tems:Service',
+      });
+
+      cy.wait('@fcList');
+
+      cy.wrap(resultPromise).then((result: any) => {
+        expect(result['ldp:contains']).to.deep.equal([]);
+        expect(metadataManager?.getKnownHashes().size).to.equal(0);
+        expect(metadataManager?.getResource()['ldp:contains']).to.deep.equal(
+          [],
+        );
+      });
+    });
+
+    it('keeps only the new version when an item changes its hash but keeps its @id', () => {
+      const fc = (path: string) =>
+        `${mockConfig.endpoint?.replace(/\/$/, '')}${path}`;
+
+      store = new FederatedCatalogueStore(mockConfig);
+      const metadataManager = (store as any).metadataManager;
+
+      metadataManager?.updateCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            {
+              '@id': 'urn:uuid:changed',
+              '@type': 'tems:Service',
+              name: 'Old Version',
+            },
+          ],
+          permissions: ['view'],
+        },
+        [
+          {
+            sdHash: 'hash-old',
+            uploadDatetime: '2024-01-01T00:00:00Z',
+            statusDatetime: '2024-01-01T00:00:00Z',
+            cachedAt: Date.now(),
+            resourceId: 'urn:uuid:changed',
+          },
+        ],
+      );
+
+      // Same offering, new hash
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: {
+          items: [
+            {
+              meta: {
+                sdHash: 'hash-new',
+                uploadDatetime: '2024-01-02T00:00:00Z',
+                statusDatetime: '2024-01-02T00:00:00Z',
+              },
+            },
+          ],
+        },
+      }).as('fcList');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-new'), {
+        statusCode: 200,
+        body: {
+          verifiableCredential: {
+            issuanceDate: '2024-01-02T00:00:00Z',
+            expirationDate: '2024-12-31T23:59:59Z',
+            credentialSubject: {
+              '@id': 'urn:uuid:changed',
+              '@type': ['gax-trust-framework:ServiceOffering'],
+              'dcat:service': {
+                'dcterms:title': 'New Version',
+                'rdfs:comment': 'Re-hashed',
+                'dcat:keyword': [],
+              },
+              'gax-core:operatedBy': { '@id': 'did:example:provider' },
+            },
+          },
+          proof: {},
+        },
+      }).as('fcSDNew');
+
+      const resultPromise = store.getData({
+        targetType: 'tems:Service',
+      });
+
+      cy.wait('@fcList');
+      cy.wait('@fcSDNew');
+
+      cy.wrap(resultPromise).then((result: any) => {
+        expect(result['ldp:contains']).to.have.length(1);
+        expect(result['ldp:contains'][0]['@id']).to.equal('urn:uuid:changed');
+        expect(result['ldp:contains'][0].name).to.equal('New Version');
+
+        // The cached container holds the new version only, as well
+        const cached = metadataManager?.getResource()['ldp:contains'];
+        expect(cached).to.have.length(1);
+        expect(cached[0].name).to.equal('New Version');
+
+        const knownHashes = metadataManager?.getKnownHashes();
+        expect(knownHashes?.has('hash-new')).to.be.true;
+        expect(knownHashes?.has('hash-old')).to.be.false;
       });
     });
 
@@ -1043,17 +1197,17 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
         '@type': 'ldp:Container',
         'ldp:contains': [
           {
-            '@id': 'https://tems.example.com/services/keep/',
+            '@id': 'urn:uuid:keep',
             '@type': 'tems:Service',
             name: 'Keep Service',
           },
           {
-            '@id': 'https://tems.example.com/services/urn%3Asvc%3Aupdate/',
+            '@id': 'urn:uuid:update',
             '@type': 'tems:Service',
             name: 'Old Update',
           },
           {
-            '@id': 'https://tems.example.com/services/delete/',
+            '@id': 'urn:uuid:delete',
             '@type': 'tems:Service',
             name: 'Delete Service',
           },
@@ -1068,21 +1222,21 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
           uploadDatetime: '2024-01-01T00:00:00Z',
           statusDatetime: '2024-01-01T00:00:00Z',
           cachedAt: Date.now(),
-          resourceId: 'urn:uuid:test-resource-8',
+          resourceId: 'urn:uuid:keep',
         },
         {
           sdHash: 'hash-update',
           uploadDatetime: '2024-01-01T00:00:00Z',
           statusDatetime: '2024-01-01T00:00:00Z',
           cachedAt: Date.now(),
-          resourceId: 'urn:uuid:test-resource-9',
+          resourceId: 'urn:uuid:update',
         },
         {
           sdHash: 'hash-delete',
           uploadDatetime: '2024-01-01T00:00:00Z',
           statusDatetime: '2024-01-01T00:00:00Z',
           cachedAt: Date.now(),
-          resourceId: 'urn:uuid:test-resource-10',
+          resourceId: 'urn:uuid:delete',
         },
       ]);
 
@@ -1124,7 +1278,7 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
             issuanceDate: '2024-01-02T00:00:00Z',
             expirationDate: '2024-12-31T23:59:59Z',
             credentialSubject: {
-              '@id': 'urn:svc:update',
+              '@id': 'urn:uuid:update',
               '@type': ['gax-trust-framework:ServiceOffering'],
               'dcat:service': {
                 'dcterms:title': 'New Update',
@@ -1145,7 +1299,7 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
             issuanceDate: '2024-01-01T00:00:00Z',
             expirationDate: '2024-12-31T23:59:59Z',
             credentialSubject: {
-              '@id': 'urn:svc:new',
+              '@id': 'urn:uuid:new',
               '@type': ['gax-trust-framework:ServiceOffering'],
               'dcat:service': {
                 'dcterms:title': 'New Service',
@@ -1159,27 +1313,6 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
         },
       }).as('fcSDNew');
 
-      cy.intercept('GET', fc('/self-descriptions/hash-keep'), {
-        statusCode: 200,
-        body: {
-          verifiableCredential: {
-            issuanceDate: '2024-01-01T00:00:00Z',
-            expirationDate: '2024-12-31T23:59:59Z',
-            credentialSubject: {
-              '@id': 'urn:svc:keep',
-              '@type': ['gax-trust-framework:ServiceOffering'],
-              'dcat:service': {
-                'dcterms:title': 'Keep Service',
-                'rdfs:comment': 'Unchanged',
-                'dcat:keyword': [],
-              },
-              'gax-core:operatedBy': { '@id': 'did:example:provider' },
-            },
-          },
-          proof: {},
-        },
-      }).as('fcSDKeep');
-
       const resultPromise = store.getData({
         targetType: 'tems:Service',
       });
@@ -1189,12 +1322,29 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
       cy.wait('@fcSDNew');
 
       cy.wrap(resultPromise).then((result: any) => {
-        // Should have 4 items: keep, updated update, new
-        // (Note: delete might still be in container due to conservative approach)
+        // Keep (untouched), the new version of the updated item, the new item:
+        // the deleted one is gone and the old version of the updated item is
+        // replaced, not duplicated.
         const names = result['ldp:contains'].map((item: any) => item.name);
-        expect(names).to.include('Keep Service');
-        expect(names).to.include('New Update');
-        expect(names).to.include('New Service');
+        expect(names).to.have.length(3);
+        expect(names).to.have.members([
+          'Keep Service',
+          'New Update',
+          'New Service',
+        ]);
+        expect(names).to.not.include('Delete Service');
+        expect(names).to.not.include('Old Update');
+
+        // The cached container holds the very same items
+        const cachedNames = metadataManager
+          ?.getResource()
+          ['ldp:contains'].map((item: any) => item.name);
+        expect(cachedNames).to.have.members([
+          'Keep Service',
+          'New Update',
+          'New Service',
+        ]);
+        expect(cachedNames).to.have.length(3);
 
         // Verify metadata
         const knownHashes = metadataManager?.getKnownHashes();
@@ -1262,6 +1412,198 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
         // All items should be removed from metadata
         const knownHashes = metadataManager?.getKnownHashes();
         expect(knownHashes?.size).to.equal(0);
+      });
+    });
+  });
+
+  describe('Full localStorage', () => {
+    const quotaExceeded = () => {
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      return err;
+    };
+
+    it('returns the delta updated data when the cache cannot be saved', () => {
+      const fc = (path: string) =>
+        `${mockConfig.endpoint?.replace(/\/$/, '')}${path}`;
+
+      store = new FederatedCatalogueStore(mockConfig);
+      const metadataManager = (store as any).metadataManager;
+
+      metadataManager?.updateCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            {
+              '@id': 'urn:uuid:kept',
+              '@type': 'tems:Service',
+              name: 'Kept Service',
+            },
+            {
+              '@id': 'urn:uuid:gone',
+              '@type': 'tems:Service',
+              name: 'Deleted Service',
+            },
+          ],
+          permissions: ['view'],
+        },
+        [
+          {
+            sdHash: 'hash-kept',
+            uploadDatetime: '2024-01-01T00:00:00Z',
+            statusDatetime: '2024-01-01T00:00:00Z',
+            cachedAt: Date.now(),
+            resourceId: 'urn:uuid:kept',
+          },
+          {
+            sdHash: 'hash-gone',
+            uploadDatetime: '2024-01-01T00:00:00Z',
+            statusDatetime: '2024-01-01T00:00:00Z',
+            cachedAt: Date.now(),
+            resourceId: 'urn:uuid:gone',
+          },
+        ],
+      );
+
+      let listCalls = 0;
+      cy.intercept('GET', fc('/self-descriptions'), req => {
+        listCalls++;
+        req.reply({
+          statusCode: 200,
+          body: {
+            items: [
+              {
+                meta: {
+                  sdHash: 'hash-kept',
+                  uploadDatetime: '2024-01-01T00:00:00Z',
+                  statusDatetime: '2024-01-01T00:00:00Z',
+                },
+              },
+              {
+                meta: {
+                  sdHash: 'hash-new',
+                  uploadDatetime: '2024-01-02T00:00:00Z',
+                  statusDatetime: '2024-01-02T00:00:00Z',
+                },
+              },
+            ],
+          },
+        });
+      }).as('fcList');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-new'), {
+        statusCode: 200,
+        body: {
+          verifiableCredential: {
+            issuanceDate: '2024-01-02T00:00:00Z',
+            expirationDate: '2024-12-31T23:59:59Z',
+            credentialSubject: {
+              '@id': 'urn:uuid:new',
+              '@type': ['gax-trust-framework:ServiceOffering'],
+              'dcat:service': {
+                'dcterms:title': 'New Service',
+                'rdfs:comment': 'Brand new',
+                'dcat:keyword': [],
+              },
+              'gax-core:operatedBy': { '@id': 'did:example:provider' },
+            },
+          },
+          proof: {},
+        },
+      }).as('fcSDNew');
+
+      let writeAttempts = 0;
+      cy.stub(localStorage, 'setItem').callsFake(() => {
+        writeAttempts++;
+        throw quotaExceeded();
+      });
+
+      cy.then(() => {
+        const resultPromise = store.getData({
+          targetType: 'tems:Service',
+        });
+
+        cy.wait('@fcList');
+        cy.wait('@fcSDNew');
+
+        cy.wrap(resultPromise).then((result: any) => {
+          const names = result['ldp:contains'].map((item: any) => item.name);
+          expect(names).to.have.length(2);
+          expect(names).to.have.members(['Kept Service', 'New Service']);
+
+          // No fallback to a full fetch, and the unchanged item was not re-fetched
+          expect(listCalls).to.equal(1);
+
+          // Saving was attempted and failed, yet the data was returned
+          expect(writeAttempts).to.be.greaterThan(0);
+        });
+      });
+    });
+
+    it('returns the fully fetched data when the cache cannot be saved', () => {
+      const fc = (path: string) =>
+        `${mockConfig.endpoint?.replace(/\/$/, '')}${path}`;
+
+      store = new FederatedCatalogueStore(mockConfig);
+
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: {
+          items: [
+            {
+              meta: {
+                sdHash: 'hash-1',
+                uploadDatetime: '2024-01-01T00:00:00Z',
+                statusDatetime: '2024-01-01T00:00:00Z',
+              },
+            },
+          ],
+        },
+      }).as('fcList');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-1'), {
+        statusCode: 200,
+        body: {
+          verifiableCredential: {
+            issuanceDate: '2024-01-01T00:00:00Z',
+            expirationDate: '2024-12-31T23:59:59Z',
+            credentialSubject: {
+              '@id': 'urn:uuid:1',
+              '@type': ['gax-trust-framework:ServiceOffering'],
+              'dcat:service': {
+                'dcterms:title': 'Service 1',
+                'rdfs:comment': 'Full fetch',
+                'dcat:keyword': [],
+              },
+              'gax-core:operatedBy': { '@id': 'did:example:provider' },
+            },
+          },
+          proof: {},
+        },
+      }).as('fcSD');
+
+      let writeAttempts = 0;
+      cy.stub(localStorage, 'setItem').callsFake(() => {
+        writeAttempts++;
+        throw quotaExceeded();
+      });
+
+      cy.then(() => {
+        const resultPromise = store.getData({
+          targetType: 'tems:Service',
+        });
+
+        cy.wait('@fcList');
+        cy.wait('@fcSD');
+
+        cy.wrap(resultPromise).then((result: any) => {
+          expect(result['ldp:contains']).to.have.length(1);
+          expect(result['ldp:contains'][0].name).to.equal('Service 1');
+
+          // Saving was attempted and failed, yet the data was returned
+          expect(writeAttempts).to.be.greaterThan(0);
+        });
       });
     });
   });

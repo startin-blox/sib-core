@@ -547,6 +547,28 @@ export class FederatedCatalogueStore implements IStore<any> {
         }
       }
 
+      // Resolve the container ids of the items deleted on the server before
+      // their metadata is dropped, then rebuild the container without them.
+      const deletedResourceIds = new Set<string>();
+      if (deletedHashes.length > 0) {
+        const cachedItems = this.metadataManager.getCacheData()?.items;
+        for (const hash of deletedHashes) {
+          const resourceId = cachedItems?.get(hash)?.resourceId;
+          if (resourceId) {
+            deletedResourceIds.add(resourceId);
+          }
+        }
+
+        if (
+          deletedResourceIds.size > 0 &&
+          Array.isArray(resource['ldp:contains'])
+        ) {
+          resource['ldp:contains'] = resource['ldp:contains'].filter(
+            (item: any) => !deletedResourceIds.has(item?.['@id']),
+          );
+        }
+      }
+
       // Fetch new and updated items
       const toFetch = [...newHashes, ...updatedHashes];
       const newMetadata: CacheItemMetadata[] = [];
@@ -564,14 +586,14 @@ export class FederatedCatalogueStore implements IStore<any> {
                 temsProviderBase: this.cfg.temsProviderBase as string,
               });
 
-              // Find and remove old version if updated
-              if (updatedHashes.includes(hash)) {
-                const index = resource['ldp:contains'].findIndex(
-                  (r: any) => r['@id'] === mappedResource['@id'],
-                );
-                if (index !== -1) {
-                  resource['ldp:contains'].splice(index, 1);
-                }
+              // Keep the new version only: an item can change its hash while
+              // keeping its @id, so any previous entry with the same @id is
+              // dropped before the new one is added.
+              const index = resource['ldp:contains'].findIndex(
+                (r: any) => r?.['@id'] === mappedResource['@id'],
+              );
+              if (index !== -1) {
+                resource['ldp:contains'].splice(index, 1);
               }
 
               // Add new/updated item
@@ -598,16 +620,19 @@ export class FederatedCatalogueStore implements IStore<any> {
         }
       }
 
-      // Remove deleted items from metadata
-      if (deletedHashes.length > 0) {
-        // Note: We keep items in resource for safety (conservative approach)
-        // In production, you might want to implement actual removal using hash-to-id mapping
-        this.metadataManager.removeItems(deletedHashes);
-      }
+      // Remove deleted items from metadata and persist the container without
+      // them. A full localStorage must not prevent the data from being
+      // returned, so any write error is swallowed here.
+      try {
+        if (deletedHashes.length > 0) {
+          this.metadataManager.removeItems(deletedHashes);
+        }
 
-      // Update localStorage cache with resource and metadata
-      if (newMetadata.length > 0) {
-        this.metadataManager.updateCache(resource, newMetadata);
+        if (newMetadata.length > 0 || deletedHashes.length > 0) {
+          this.saveCache(resource, newMetadata);
+        }
+      } catch (error) {
+        console.error('[FederatedCatalogueStore] Error saving cache:', error);
       }
 
       document.dispatchEvent(
@@ -624,6 +649,31 @@ export class FederatedCatalogueStore implements IStore<any> {
         error,
       );
       return await this.getFullData(targetType);
+    }
+  }
+
+  /**
+   * Persist the container and its metadata in localStorage.
+   * A full localStorage (or any other write error) must never prevent the
+   * freshly computed data from being returned to the caller.
+   */
+  private saveCache(
+    resource: Resource,
+    newMetadata: CacheItemMetadata[],
+  ): void {
+    if (!this.metadataManager) {
+      return;
+    }
+
+    try {
+      const saved = this.metadataManager.updateCache(resource, newMetadata);
+      if (!saved) {
+        console.warn(
+          '[FederatedCatalogueStore] Cache could not be saved (localStorage full?), returning data without updating the cache',
+        );
+      }
+    } catch (error) {
+      console.error('[FederatedCatalogueStore] Error saving cache:', error);
     }
   }
 
@@ -680,7 +730,7 @@ export class FederatedCatalogueStore implements IStore<any> {
 
     // Update localStorage cache if caching is enabled
     if (this.enableCaching && this.metadataManager && newMetadata.length > 0) {
-      this.metadataManager.updateCache(resource, newMetadata);
+      this.saveCache(resource, newMetadata);
     }
 
     document.dispatchEvent(
