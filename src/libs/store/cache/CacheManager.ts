@@ -1,5 +1,11 @@
 import type { Resource } from '../shared/types.ts';
 
+/**
+ * Freshness of a cache entry: a stale one is still stored, but it is older
+ * than the maximum age of the cache and must be fetched again.
+ */
+export type CacheEntryStatus = 'fresh' | 'stale' | 'missing';
+
 export interface CacheManagerInterface {
   /**
    * Look up a resource by the URL it was fetched from.
@@ -59,4 +65,11 @@ export interface CacheManagerInterface {
    * Returns `true` if something was actually removed, `false` otherwise.
    */
   delete(idOrUrl: string): Promise<boolean>;
+
+  /**
+   * Freshness of the entry stored for an @id or a URL, when the implementation
+   * records when resources are saved. An implementation which does not must
+   * be considered as never expiring.
+   */
+  getStatus?(ref: string): Promise<CacheEntryStatus>;
 }
