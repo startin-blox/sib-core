@@ -58,6 +58,8 @@ run_issue() { # number, model
 
 if [ -n "$try" ]; then
   run_issue "$try" "$(jq -r .models.local "$FACTORY_DIR/config.json")"
+  jq -c . "$job/out/result.json"
+  [ "$(jq -r .finished "$job/out/result.json")" = true ] || echo "The agent stopped before it finished: this would be reported on the issue, not published"
   [ -f "$job/out/work.bundle" ] || { echo "The agent made no changes. See $job/out" >&2; exit 1; }
   git clone -q --branch "$BASE" "https://github.com/$GH_REPO.git" "$job/check"
   WORK="$job/check" OUT="$job/out" BASE_REF=HEAD FACTORY_DIR="$FACTORY_DIR" "$FACTORY_DIR/check-work.sh"

@@ -46,6 +46,8 @@ After a refusal the issues stay queued. Start the "Factory" workflow by hand to 
 
 Only OpenRouter models are accepted, because the limits above depend on it. `FACTORY_BASE_BRANCH` replaces the base branch, `beta`.
 
+A run that stops before it finishes, at any limit, opens no PR: the issue gets `agent:failed` and a comment with what the agent found. Add what is useful to the issue, choose a stronger tier if needed, and label it `agent:go` again.
+
 Each PR and issue comment gives the model, the steps and the cost OpenCode reports. Compare models on cost per merged PR, not on price per token.
 
 ## Running agents on your own GPU
