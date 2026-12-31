@@ -2,7 +2,7 @@ import tinymce from 'tinymce';
 import 'tinymce/themes/silver';
 import 'tinymce/models/dom';
 import 'tinymce/icons/default';
-import { importCSS, uniqID } from '../../libs/helpers.ts';
+import { importInlineCSS, uniqID } from '../../libs/helpers.ts';
 
 import 'tinymce/plugins/lists/plugin.js';
 import 'tinymce/plugins/link/plugin.js';
@@ -17,11 +17,18 @@ const EditorMixin = {
   },
 
   created() {
-    importCSS('https://cdn.skypack.dev/tinymce/skins/ui/oxide/skin.css');
-    importCSS(
-      'https://cdn.skypack.dev/tinymce/skins/content/default/content.css',
+    importInlineCSS(
+      'tinymce-skin',
+      () => import('tinymce/skins/ui/oxide/skin.css?inline'),
     );
-    importCSS('https://cdn.skypack.dev/tinymce/skins/ui/oxide/content.css');
+    importInlineCSS(
+      'tinymce-content',
+      () => import('tinymce/skins/content/default/content.css?inline'),
+    );
+    importInlineCSS(
+      'tinymce-ui-content',
+      () => import('tinymce/skins/ui/oxide/content.css?inline'),
+    );
     this.tinymce = null;
     this.listAttributes.id = uniqID();
     this.listCallbacks.attach(
@@ -41,6 +48,7 @@ const EditorMixin = {
         min_height: 120,
         resize: true,
         menubar: false,
+        skin: false,
         plugins: ['lists', 'link', 'autoresize'],
         toolbar:
           'styles | bold italic | blockquote | bullist numlist | link | removeformat',

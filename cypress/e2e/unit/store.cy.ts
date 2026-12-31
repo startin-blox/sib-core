@@ -1,3 +1,5 @@
+import { LdpStore } from '../../../src/libs/store/impl/ldp/LdpStore.ts';
+
 const baseUrl = Cypress.config().baseUrl;
 
 export const base_context = {
@@ -60,7 +62,7 @@ describe('store', { testIsolation: false }, function () {
       await store.setLocalData(dataToSave1, url);
       const dataRead1 = await store.getData(url);
       expect(await dataRead1?.foo).eq('bar');
-      store.clearCache(url);
+      await store.clearCache(url);
     });
   });
 
@@ -69,33 +71,38 @@ describe('store', { testIsolation: false }, function () {
 
     cy.window().then(async (win: any) => {
       const store = win.sibStore;
-      await store.getData('/examples/data/list/user-1.jsonld', base_context);
+      await store.getData(
+        '/examples/data/list/users/user-1.jsonld',
+        base_context,
+      );
       const dataToSave1 = {
-        '@id': '/examples/data/list/user-1.jsonld',
+        '@id': '/examples/data/list/users/user-1.jsonld',
         '@type': 'foaf:user',
         username: 'local user',
         '@context': 'https://cdn.startinblox.com/owl/context.jsonld',
       };
       await store.setLocalData(
         dataToSave1,
-        '/examples/data/list/user-1.jsonld',
+        '/examples/data/list/users/user-1.jsonld',
       );
-      const dataRead = store.get('/examples/data/list/user-1.jsonld');
+      const dataRead = await store.get(
+        '/examples/data/list/users/user-1.jsonld',
+      );
       expect(await dataRead.username).eq('local user');
       expect(await dataRead.email).not.exist;
-      store.clearCache('/examples/data/list/user-1.jsonld');
+      await store.clearCache('/examples/data/list/users/user-1.jsonld');
     });
   });
 
   it('fetches data and cache it', () => {
-    cy.intercept('GET', '/examples/data/list/users.jsonld', {
+    cy.intercept('GET', '/examples/data/list/users/users.jsonld', {
       statusCode: 200,
       body: {
-        '@id': '/examples/data/list/users.jsonld',
+        '@id': '/examples/data/list/users/users.jsonld',
         '@type': 'ldp:Container',
         'ldp:contains': [
           {
-            '@id': '/examples/data/list/user-1.jsonld',
+            '@id': '/examples/data/list/users/user-1.jsonld',
             first_name: 'Test',
             last_name: 'User',
             name: 'Test User',
@@ -104,26 +111,26 @@ describe('store', { testIsolation: false }, function () {
             available: true,
             years_experience: 3,
             skills: {
-              '@id': '/examples/data/list/user-1-skills.jsonld',
+              '@id': '/examples/data/list/users/user-1-skills.jsonld',
               '@type': 'ldp:Container',
               'ldp:contains': [
                 {
-                  '@id': '/examples/data/list/skill-2.jsonld',
+                  '@id': '/examples/data/list/skills/skill-2.jsonld',
                 },
                 {
-                  '@id': '/examples/data/list/skill-3.jsonld',
+                  '@id': '/examples/data/list/skills/skill-3.jsonld',
                 },
               ],
               permissions: ['view'],
             },
             profile: {
-              '@id': '/examples/data/list/profile-1.jsonld',
+              '@id': '/examples/data/list/profiles/profile-1.jsonld',
             },
             '@type': 'foaf:user',
             permissions: ['view'],
           },
           {
-            '@id': '/examples/data/list/user-2.jsonld',
+            '@id': '/examples/data/list/users/user-2.jsonld',
             first_name: 'Paris',
             last_name: 'Hilton',
             name: 'Paris Hilton',
@@ -132,23 +139,23 @@ describe('store', { testIsolation: false }, function () {
             available: true,
             years_experience: 5,
             skills: {
-              '@id': '/examples/data/list/user-2-skills.jsonld',
+              '@id': '/examples/data/list/users/user-2-skills.jsonld',
               '@type': 'ldp:Container',
               'ldp:contains': [
                 {
-                  '@id': '/examples/data/list/skill-1.jsonld',
+                  '@id': '/examples/data/list/skills/skill-1.jsonld',
                 },
               ],
               permissions: ['view'],
             },
             profile: {
-              '@id': '/examples/data/list/profile-2.jsonld',
+              '@id': '/examples/data/list/profiles/profile-2.jsonld',
             },
             '@type': 'foaf:user',
             permissions: ['view'],
           },
           {
-            '@id': '/examples/data/list/user-4.jsonld',
+            '@id': '/examples/data/list/users/user-4.jsonld',
             first_name: 'Pierre',
             last_name: 'DLC',
             name: 'Pierre DLC',
@@ -157,29 +164,29 @@ describe('store', { testIsolation: false }, function () {
             available: false,
             years_experience: 5,
             skills: {
-              '@id': '/examples/data/list/user-4-skills.jsonld',
+              '@id': '/examples/data/list/users/user-4-skills.jsonld',
               '@type': 'ldp:Container',
               'ldp:contains': [
                 {
-                  '@id': '/examples/data/list/skill-1.jsonld',
+                  '@id': '/examples/data/list/skills/skill-1.jsonld',
                 },
                 {
-                  '@id': '/examples/data/list/skill-2.jsonld',
+                  '@id': '/examples/data/list/skills/skill-2.jsonld',
                 },
                 {
-                  '@id': '/examples/data/list/skill-4.jsonld',
+                  '@id': '/examples/data/list/skills/skill-4.jsonld',
                 },
               ],
               permissions: ['view'],
             },
             profile: {
-              '@id': '/examples/data/list/profile-4.jsonld',
+              '@id': '/examples/data/list/profiles/profile-4.jsonld',
             },
             '@type': 'foaf:user',
             permissions: ['view'],
           },
           {
-            '@id': '/examples/data/list/user-3.jsonld',
+            '@id': '/examples/data/list/users/user-3.jsonld',
             first_name: 'Not A',
             last_name: 'Paris Member',
             name: 'Not A Paris Member',
@@ -188,13 +195,13 @@ describe('store', { testIsolation: false }, function () {
             available: false,
             years_experience: 7,
             skills: {
-              '@id': '/examples/data/list/user-3-skills.jsonld',
+              '@id': '/examples/data/list/users/user-3-skills.jsonld',
               '@type': 'ldp:Container',
               'ldp:contains': [],
               permissions: ['view'],
             },
             profile: {
-              '@id': '/examples/data/list/profile-3.jsonld',
+              '@id': '/examples/data/list/profiles/profile-3.jsonld',
             },
             '@type': 'foaf:user',
             permissions: ['view'],
@@ -233,78 +240,84 @@ describe('store', { testIsolation: false }, function () {
       },
     }).as('user-6');
 
-    cy.window()
-      .its('sibStore')
-      .invoke('getData', '/examples/data/list/users.jsonld', base_context);
+    cy.window().then(async win => {
+      const store = win.sibStore;
+      await store.getData(
+        '/examples/data/list/users/users.jsonld',
+        base_context,
+      );
+    });
 
     cy.get('@users').its('response.statusCode').should('equal', 200);
 
-    cy.window().its('sibStore.cache.resourceCache').should('have.length', 13); // cache
+    cy.window().then(async (win: Cypress.AUTWindow) => {
+      expect(await win.sibStore.cache.length()).to.equals(13);
+    });
+
     cy.window().its('sibStore.loadingList').should('have.property', 'size', 0); // loading list
     cy.window().its('sibStore.subscriptionIndex').should('have.length', 8); // Subscription index
 
-    cy.window()
-      .its('sibStore')
-      .invoke('get', '/examples/data/list/users.jsonld')
-      .should('exist');
+    cy.window().then(async (win: Cypress.AUTWindow) => {
+      expect(await win.sibStore.get('/examples/data/list/users/users.jsonld'))
+        .to.exist;
 
-    // properties are expanded
-    cy.window()
-      .its('sibStore')
-      .invoke(
-        'getData',
+      await win.sibStore.getData(
         '/examples/data/extra-context/user-6.jsonld',
         base_context,
       );
-    cy.window()
-      .its('sibStore')
-      .invoke('get', '/examples/data/extra-context/user-6.jsonld')
-      .invoke('getResourceData')
-      .should(
-        'have.property',
+      const user = await win.sibStore.get(
+        '/examples/data/extra-context/user-6.jsonld',
+      );
+      const data = await user?.getResourceData();
+
+      expect(data).to.have.property(
         'https://cdn.startinblox.com/owl#email',
         'test-user@example.com',
       ); // @vocab
-    cy.window()
-      .its('sibStore')
-      .invoke('get', '/examples/data/extra-context/profile-6.jsonld')
-      .invoke('getResourceData')
-      .should(
-        'have.property',
+    });
+
+    cy.window().then(async win => {
+      const profile = await win.sibStore.get(
+        '/examples/data/extra-context/profile-6.jsonld',
+      );
+      const data = await profile?.getResourceData();
+
+      expect(data).to.have.property(
         'http://xmlns.com/foaf/0.1/depiction',
         'my-avatar.png',
       ); // nested additionnal context
+    });
   });
 
   it('send xhr requests', () => {
-    cy.intercept('PATCH', '/examples/data/list/user-1.jsonld', {
+    cy.intercept('PATCH', '/examples/data/list/users/user-1.jsonld', {
       headers: {
         'content-type': 'application/ld+json',
       },
     }).as('patch');
 
-    cy.intercept('PUT', '/examples/data/list/user-1.jsonld', {
+    cy.intercept('PUT', '/examples/data/list/users/user-1.jsonld', {
       headers: {
         'content-type': 'application/ld+json',
       },
     }).as('put');
 
-    cy.intercept('POST', '/examples/data/list/users.jsonld', {
+    cy.intercept('POST', '/examples/data/list/users/users.jsonld', {
       headers: {
         'content-type': 'application/ld+json',
       },
     }).as('post');
 
-    cy.intercept('DELETE', '/examples/data/list/user-1.jsonld', {
+    cy.intercept('DELETE', '/examples/data/list/users/user-1.jsonld', {
       headers: {
         'content-type': 'application/ld+json',
       },
     }).as('delete');
 
-    cy.intercept('GET', `${baseUrl}/examples/data/list/user-1.jsonld`, {
+    cy.intercept('GET', `${baseUrl}/examples/data/list/users/user-1.jsonld`, {
       statusCode: 200,
       body: {
-        '@id': '/examples/data/list/user-1.jsonld',
+        '@id': '/examples/data/list/users/user-1.jsonld',
         '@type': 'foaf:user',
         first_name: 'Matthieu',
         last_name: 'Garcia',
@@ -320,52 +333,53 @@ describe('store', { testIsolation: false }, function () {
       cy.spy(win.PubSub, 'publish');
     });
 
-    cy.window()
-      .its('sibStore')
-      .invoke('fetchData', '/examples/data/list/user-1.jsonld');
+    cy.window().then(async win => {
+      const store = win.sibStore;
+      await store.fetchData('/examples/data/list/users/user-1.jsonld');
+    });
     cy.get('@get')
       .its('request.url')
-      .should('equal', `${baseUrl}/examples/data/list/user-1.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/user-1.jsonld`);
 
     cy.window()
       .its('sibStore')
       .invoke(
         'patch',
         { first_name: 'Monsieur' },
-        '/examples/data/list/user-1.jsonld',
+        '/examples/data/list/users/user-1.jsonld',
       );
     cy.get('@patch')
       .its('request.url')
-      .should('equal', `${baseUrl}/examples/data/list/user-1.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/user-1.jsonld`);
 
     cy.window()
       .its('sibStore')
       .invoke(
         'put',
         { first_name: 'Monsieur' },
-        '/examples/data/list/user-1.jsonld',
+        '/examples/data/list/users/user-1.jsonld',
       );
     cy.get('@put')
       .its('request.url')
-      .should('equal', `${baseUrl}/examples/data/list/user-1.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/user-1.jsonld`);
 
     cy.window()
       .its('sibStore')
       .invoke(
         'post',
         { first_name: 'Monsieur' },
-        '/examples/data/list/users.jsonld',
+        '/examples/data/list/users/users.jsonld',
       );
     cy.get('@post')
       .its('request.url')
-      .should('equal', `${baseUrl}/examples/data/list/users.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/users.jsonld`);
 
     cy.window()
       .its('sibStore')
-      .invoke('delete', '/examples/data/list/user-1.jsonld');
+      .invoke('delete', '/examples/data/list/users/user-1.jsonld');
     cy.get('@delete')
       .its('request.url')
-      .should('equal', `${baseUrl}/examples/data/list/user-1.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/user-1.jsonld`);
 
     cy.window().then((win: any) => {
       expect(win.sibStore.clearCache).to.be.called;
@@ -393,27 +407,22 @@ describe('store', { testIsolation: false }, function () {
   });
 
   it('clears cache', () => {
-    cy.window().its('sibStore.cache.resourceCache').should('have.length', 15);
+    cy.window().then(async (win: Cypress.AUTWindow) => {
+      expect(await win.sibStore.cache.length()).to.equals(15);
 
-    cy.window()
-      .its('sibStore')
-      .invoke('get', '/examples/data/list/user-1.jsonld')
-      .should('exist');
+      expect(await win.sibStore.get('/examples/data/list/users/user-1.jsonld'))
+        .to.exist;
 
-    cy.window()
-      .its('sibStore')
-      .invoke('clearCache', '/examples/data/list/user-1.jsonld');
+      await win.sibStore.clearCache('/examples/data/list/users/user-1.jsonld');
+      expect(await win.sibStore.cache.length()).to.equals(14);
 
-    cy.window().its('sibStore.cache.resourceCache').should('have.length', 14);
+      await win.sibStore.clearCache('/examples/data/list/users/user-1.jsonld');
+      expect(await win.sibStore.get('/examples/data/list/users/user-1.jsonld'))
+        .to.not.exist;
 
-    cy.window()
-      .its('sibStore')
-      .invoke('get', '/examples/data/list/user-1.jsonld')
-      .should('not.exist');
-
-    cy.window().its('sibStore').invoke('clearCache', 'wrong-id.jsonld');
-
-    cy.window().its('sibStore.cache.resourceCache').should('have.length', 14);
+      await win.sibStore.clearCache('wrong-id.jsonld');
+      expect(await win.sibStore.cache.length()).to.equals(14);
+    });
   });
 
   it('subscribes resource', () => {
@@ -521,11 +530,11 @@ describe('store', { testIsolation: false }, function () {
       .its('sibStore')
       .invoke(
         '_getAbsoluteIri',
-        '/examples/data/list/users.jsonld',
+        '/examples/data/list/users/users.jsonld',
         base_context,
         '',
       )
-      .should('equal', `${baseUrl}/examples/data/list/users.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/users.jsonld`);
 
     cy.window()
       .its('sibStore')
@@ -533,9 +542,9 @@ describe('store', { testIsolation: false }, function () {
         '_getAbsoluteIri',
         'user-1.jsonld',
         base_context,
-        '/examples/data/list/users.jsonld',
+        '/examples/data/list/users/users.jsonld',
       )
-      .should('equal', `${baseUrl}/examples/data/list/user-1.jsonld`);
+      .should('equal', `${baseUrl}/examples/data/list/users/user-1.jsonld`);
 
     cy.window()
       .its('sibStore')
@@ -551,61 +560,117 @@ describe('store', { testIsolation: false }, function () {
   it('getNestedResources', () => {
     cy.window().then(async (win: any) => {
       const store = win.sibStore;
-      store.cache.clear();
+      await store.cache.clear();
       cy.spy(store, 'fetchData');
-      await store.getData('/examples/data/list/user-1.jsonld', base_context);
+      await store.getData(
+        '/examples/data/list/users/user-1.jsonld',
+        base_context,
+      );
 
       const resource = {
-        '@id': '/examples/data/list/user-1.jsonld',
+        '@id': '/examples/data/list/users/user-1.jsonld',
         name: 'Test User',
         available: true,
         skills: {
-          '@id': '/examples/data/list/user-1-skills.jsonld',
+          '@id': '/examples/data/list/users/user-1-skills.jsonld',
           '@type': 'ldp:Container',
           'ldp:contains': [
             {
-              '@id': '/examples/data/list/skill-2.jsonld',
+              '@id': '/examples/data/list/skills/skill-2.jsonld',
             },
             {
-              '@id': '/examples/data/list/skill-3.jsonld',
+              '@id': '/examples/data/list/skills/skill-3.jsonld',
             },
           ],
         },
         profile: {
-          '@id': '/examples/data/list/profile-1.jsonld',
+          '@id': '/examples/data/list/profiles/profile-1.jsonld',
         },
         '@type': 'foaf:user',
       };
       const nestedResources = await store.getNestedResources(
         resource,
-        '/examples/data/list/user-1.jsonld',
+        '/examples/data/list/users/user-1.jsonld',
       );
       expect(nestedResources).to.deep.equal([
-        '/examples/data/list/user-1-skills.jsonld',
-        '/examples/data/list/profile-1.jsonld',
+        '/examples/data/list/users/user-1-skills.jsonld',
+        '/examples/data/list/profiles/profile-1.jsonld',
       ]);
       expect(store.fetchData).to.be.calledOnce;
     });
   });
 
-  it('refreshResource', () => {
-    cy.window().then(async (win: any) => {
-      const store = win.sibStore;
-      cy.spy(store, 'clearCache');
-      cy.spy(store, 'getData');
-      cy.spy(store, 'fetchData');
+  it('refreshResources keeps cache size unchanged (isolated cache)', () => {
+    cy.window().then(() => {
+      const testStore = new LdpStore({});
 
-      expect(store.cache.length()).to.be.equal(4);
-      await store.refreshResources([
-        '/examples/data/list/user-1.jsonld',
-        '/examples/data/list/users.jsonld',
-      ]);
+      const rel1 = '/examples/data/list/users/user-1.jsonld';
+      const rel2 = '/examples/data/list/users/users.jsonld';
 
-      expect(store.clearCache).to.be.calledOnce;
-      expect(store.getData).to.be.calledOnce;
-      expect(store.fetchData).to.be.calledOnce;
+      cy.intercept('GET', '**/examples/data/list/users/user-1.jsonld', {
+        statusCode: 200,
+        headers: { 'content-type': 'application/ld+json' },
+        body: {
+          '@context': 'https://cdn.startinblox.com/owl/context.jsonld',
+          '@id': rel1,
+          '@type': 'ldp:Container',
+          'ldp:contains': [],
+        },
+      }).as('res1');
 
-      expect(store.cache.length()).to.be.equal(4);
+      cy.intercept('GET', '**/examples/data/list/users/users.jsonld', {
+        statusCode: 200,
+        headers: { 'content-type': 'application/ld+json' },
+        body: {
+          '@context': 'https://cdn.startinblox.com/owl/context.jsonld',
+          '@id': rel2,
+          '@type': 'ldp:Container',
+          'ldp:contains': [],
+        },
+      }).as('res2');
+
+      cy.wrap(null).then(async () => {
+        await testStore.getData(rel1, {}, '', undefined, true);
+        await testStore.getData(rel2, {}, '', undefined, true);
+      });
+
+      cy.wait(['@res1', '@res2']);
+
+      cy.wrap(null).then(async () => {
+        const beforeSize = (await testStore.cache.length?.()) ?? 0;
+
+        cy.spy(testStore, 'clearCache').as('clearCacheSpy');
+        cy.spy(testStore, 'getData').as('getDataSpy');
+        cy.spy(testStore, 'fetchData').as('fetchDataSpy');
+
+        await testStore.refreshResources([rel1, rel2]);
+
+        const afterSize = (await testStore.cache.length?.()) ?? 0;
+        expect(afterSize, 'cache size must remain the same').to.equal(
+          beforeSize,
+        );
+
+        expect(await testStore.cache.has(rel1)).to.equal(true);
+        expect(await testStore.cache.has(rel2)).to.equal(true);
+      });
+
+      cy.get('@clearCacheSpy')
+        .should('have.been.calledWith', rel1)
+        .and('have.been.calledWith', rel2)
+        .its('callCount')
+        .should('eq', 2);
+
+      cy.get('@getDataSpy')
+        .should('have.been.calledWith', rel1)
+        .and('have.been.calledWith', rel2)
+        .its('callCount')
+        .should('eq', 2);
+
+      cy.get('@fetchDataSpy')
+        .should('have.been.calledWith', rel1)
+        .and('have.been.calledWith', rel2)
+        .its('callCount')
+        .should('eq', 2);
     });
   });
 
@@ -614,8 +679,8 @@ describe('store', { testIsolation: false }, function () {
       const store = win.sibStore;
       cy.spy(win.PubSub, 'publish');
       await store.notifyResources([
-        '/examples/data/list/user-1.jsonld',
-        '/examples/data/list/users.jsonld',
+        '/examples/data/list/users/user-1.jsonld',
+        '/examples/data/list/users/users.jsonld',
       ]);
       expect(win.PubSub.publish).to.be.calledTwice;
     });
@@ -643,7 +708,7 @@ describe('store', { testIsolation: false }, function () {
       );
 
       cy.wait(100).then(async () => {
-        const resource = store.get('store://local.2');
+        const resource = await store.get('store://local.2');
         expect(resource).to.exist;
         const name = await resource.name;
         expect(name).to.equal('ok');

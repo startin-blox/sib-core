@@ -1,11 +1,11 @@
 import { Sib } from '../libs/Sib.ts';
-import { store } from '../libs/store/store.ts';
+import { StoreService } from '../libs/store/storeService.ts';
+const store = StoreService.getInstance();
 import { CounterMixin } from '../mixins/counterMixin.ts';
 import { FederationMixin } from '../mixins/federationMixin.ts';
 import { FilterMixin } from '../mixins/filterMixin.ts';
 import { GrouperMixin } from '../mixins/grouperMixin.ts';
 import { HighlighterMixin } from '../mixins/highlighterMixin.ts';
-import type { Resource } from '../mixins/interfaces.ts';
 import { ListMixin } from '../mixins/listMixin.ts';
 import { PaginateMixin } from '../mixins/paginateMixin.ts';
 import { RequiredMixin } from '../mixins/requiredMixin.ts';
@@ -17,6 +17,7 @@ import { html, render } from 'lit';
 import { until } from 'lit/directives/until.js';
 import type { PostProcessorRegistry } from '../libs/PostProcessorRegistry.ts';
 import { spread } from '../libs/lit-helpers.ts';
+import type { Resource } from '../libs/store/shared/types.ts';
 import { trackRenderAsync } from '../logger.ts';
 
 export const SolidTable = {

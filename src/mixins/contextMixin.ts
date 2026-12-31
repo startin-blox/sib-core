@@ -1,7 +1,7 @@
-import { base_context } from '../libs/store/store.ts';
+import { base_context } from '../libs/store/impl/ldp/LdpStore.ts';
 
 const ContextMixin = {
-  name: 'store-mixin',
+  name: 'context-mixin',
   use: [],
   attributes: {
     extraContext: {

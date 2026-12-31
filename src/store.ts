@@ -1,1 +1,74 @@
-export { base_context as baseContext, store } from './libs/store/store.ts';
+// Import minimal polyfills first
+import './polyfills.ts';
+
+// Import semantizer to make SEMANTIZER available globally
+import './libs/store/semantizer/semantizer.ts';
+
+import { base_context as baseContext } from './libs/store/impl/ldp/LdpStore.ts';
+
+import {
+  StoreType,
+  hasQueryIndex,
+  hasQueryIndexConjunction,
+  hasSetLocalData,
+} from './libs/store/shared/types.ts';
+import type {
+  ConjunctionQueryOptions,
+  Container,
+  GetDataArgs,
+  IStore,
+  LimitedResource,
+  Resource,
+  StoreConfig,
+  StoreInstance,
+} from './libs/store/shared/types.ts';
+import { StoreService } from './libs/store/storeService.ts';
+
+const sibStore = StoreService.getInstance();
+if (!sibStore) throw new Error('Store is not available');
+
+const semantizer = (globalThis as unknown as Record<string, unknown>)
+  .SEMANTIZER;
+
+// Expose store utilities globally via window.sib.store namespace
+if (!window.sib) {
+  window.sib = {} as typeof window.sib;
+}
+
+window.sib.store = {
+  ldp: sibStore,
+  service: StoreService,
+  type: StoreType,
+  hasQueryIndex,
+  hasSetLocalData,
+  hasQueryIndexConjunction,
+};
+
+// Keep backward compatibility
+if (!window.sibStore) {
+  window.sibStore = sibStore;
+}
+
+export {
+  semantizer as SEMANTIZER,
+  StoreService,
+  StoreType,
+  baseContext,
+  sibStore,
+  // Type guards (runtime)
+  hasQueryIndex,
+  hasQueryIndexConjunction,
+  hasSetLocalData,
+};
+
+// Types & interfaces (compile-time only, for TypeScript consumers)
+export type {
+  ConjunctionQueryOptions,
+  Container,
+  GetDataArgs,
+  IStore,
+  LimitedResource,
+  Resource,
+  StoreConfig,
+  StoreInstance,
+};

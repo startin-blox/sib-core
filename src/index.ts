@@ -1,7 +1,9 @@
-import './libs/polyfills.js';
 import { SolidAcChecker } from './components/solid-ac-checker.ts';
 import { SolidDelete } from './components/solid-delete.ts';
+
+import { DspCatalogDisplay } from './components/dsp-catalog-display.ts';
 // Components
+import { EdcAssetsDisplay } from './components/edc-assets-display.ts';
 import { SolidDisplay } from './components/solid-display.ts';
 import { SolidFormSearch } from './components/solid-form-search.ts';
 import { SolidForm } from './components/solid-form.ts';
@@ -39,9 +41,16 @@ import * as TemplatesDependenciesMixins from './new-widgets/templatesDependencie
 
 import { Sib } from './libs/Sib.ts';
 import * as Helpers from './libs/helpers.ts';
+// Auth
+import {
+  AuthFetchResolver,
+  DEFAULT_AUTH_SELECTORS,
+} from './libs/store/auth/AuthFetchResolver.ts';
+import { StoreType } from './libs/store/shared/types.ts';
 // Libs
 import SolidTemplateElement from './solid-template-element.ts';
-import { baseContext, store } from './store.ts';
+import { StoreService, baseContext } from './store.ts';
+
 import { widgetFactory } from './widgets/widget-factory.ts';
 
 // lit-html
@@ -52,6 +61,8 @@ import { until } from 'lit/directives/until.js';
 
 export {
   // Components
+  DspCatalogDisplay,
+  EdcAssetsDisplay,
   SolidDisplay,
   SolidForm,
   SolidFormSearch,
@@ -85,7 +96,11 @@ export {
   TemplatesDependenciesMixins,
   Templates,
   // Libs
-  store,
+  StoreService,
+  StoreType,
+  // Auth
+  AuthFetchResolver,
+  DEFAULT_AUTH_SELECTORS,
   Sib,
   SolidTemplateElement,
   widgetFactory,

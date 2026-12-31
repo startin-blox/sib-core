@@ -9,3 +9,5 @@ cypress/downloads
 .vscode
 .DS_Store
 .npm
+.env
+CLAUDE.md

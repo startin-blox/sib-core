@@ -1,5 +1,5 @@
 import { Sib } from '../libs/Sib.ts';
-import { store } from '../libs/store/store.ts';
+import { StoreService } from '../libs/store/storeService.ts';
 import { AttributeBinderMixin } from '../mixins/attributeBinderMixin.ts';
 import { NextMixin } from '../mixins/nextMixin.ts';
 import { ValidationMixin } from '../mixins/validationMixin.ts';
@@ -12,6 +12,10 @@ export const SolidDelete = {
   name: 'solid-delete',
   use: [NextMixin, ValidationMixin, AttributeBinderMixin, ContextMixin],
   attributes: {
+    store: {
+      type: String,
+      default: null,
+    },
     dataSrc: {
       type: String,
       default: null,
@@ -29,8 +33,13 @@ export const SolidDelete = {
   },
   initialState: {
     renderPlanned: false,
+    store: null,
   },
   created(): void {
+    this.store = StoreService.getStore(this.element.getAttribute('store'));
+    if (!this.store) {
+      this.store = StoreService.getInstance();
+    }
     this.planRender();
   },
   planRender() {
@@ -48,7 +57,7 @@ export const SolidDelete = {
     this.performAction(); // In validationMixin, method defining what to do according to the present attributes
   },
   deletion() {
-    return store.delete(this.dataSrc, this.context).then(response => {
+    return this.store.delete(this.dataSrc, this.context).then(response => {
       if (!response.ok) return;
       this.goToNext(null);
       const eventData = {

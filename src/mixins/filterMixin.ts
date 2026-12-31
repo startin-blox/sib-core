@@ -1,7 +1,32 @@
 import type { PostProcessorRegistry } from '../libs/PostProcessorRegistry.ts';
 import { searchInResources } from '../libs/filter.ts';
 import type { SearchQuery } from '../libs/interfaces.ts';
-import type { ServerSearchOptions } from '../libs/store/server-search.ts';
+import type { ServerSearchOptions } from '../libs/store/shared/options/server-search.ts';
+import { hasQueryIndex, hasSetLocalData } from '../libs/store/shared/types.ts';
+import { StoreService } from '../libs/store/storeService.ts';
+
+const store = StoreService.getInstance();
+import type { IndexQueryOptions } from '../libs/store/impl/ldp/LdpStore.ts';
+import '../libs/store/semantizer/semantizer.ts';
+
+// Semantizer imports
+import type { LoggingEntry } from '@semantizer/types';
+
+// The index strategies: two choices, use a default algorithm by Maxime or use a SPARQL query with Comunica
+// import IndexStrategyConjunction from '@semantizer/mixin-index-strategy-conjunction';
+// import { DatasetBaseFactoryImpl } from '@semantizer/core';
+// import IndexStrategySparqlComunica from "@semantizer/mixin-index-strategy-sparql-comunica";
+
+enum FilterMode {
+  Server = 'server',
+  Client = 'client',
+  Index = 'index',
+}
+
+SEMANTIZER.getConfiguration().enableLogging();
+SEMANTIZER.getConfiguration().registerLoggingEntryCallback(
+  (logEntry: LoggingEntry) => console.log(logEntry.level, logEntry.message),
+);
 
 const FilterMixin = {
   name: 'filter-mixin',
@@ -10,14 +35,28 @@ const FilterMixin = {
     searchCount: null,
   },
   attributes: {
-    searchFields: {
+    dataRdfType: {
       type: String,
       default: null,
+    },
+    dataSrcProfile: {
+      type: String,
+      default: null,
+      callback() {
+        this.filteredOn = FilterMode.Index;
+      },
+    },
+    dataSrcIndex: {
+      type: String,
+      default: null,
+      callback() {
+        this.filteredOn = FilterMode.Index;
+      },
     },
     filteredBy: {
       type: String,
       default: null,
-      callback(newValue: string) {
+      async callback(newValue: string) {
         // if we change search form, re-populate
         if (
           newValue &&
@@ -26,13 +65,17 @@ const FilterMixin = {
         ) {
           this.searchForm.component.detach(this);
           this.searchForm = null;
-          this.populate();
+          await this.populate();
         }
       },
     },
     filteredOn: {
-      type: String, // 'server' | 'client'
-      default: 'client',
+      type: String, // 'server' | 'client' | 'index'
+      default: FilterMode.Client, // 'client'
+    },
+    searchFields: {
+      type: String,
+      default: null,
     },
   },
   created() {
@@ -42,10 +85,24 @@ const FilterMixin = {
       this.searchForm?.component.updateAutoRanges();
     });
   },
-  attached(): void {
+  async attached(): Promise<void> {
     const filteredBy = this.filteredBy;
-    if (this.isFilteredOnServer() && filteredBy) {
+
+    if (this.isFilteredByIndex() && filteredBy) {
       this.searchForm = document.getElementById(filteredBy);
+      if (!filteredBy) throw '#Missing filtered-by attribute';
+
+      // Create the local container to store search results
+      await this.initLocalDataSourceContainerForSearchResults();
+
+      const filterValues = this.searchForm.component.value;
+      this.triggerIndexSearch(filterValues);
+
+      this.searchForm.addEventListener('submit', this.onIndexSearch.bind(this));
+      this.listPostProcessors.attach(this.applyPostProcessors.bind(this));
+    } else if (this.isFilteredOnServer() && filteredBy) {
+      this.searchForm = document.getElementById(filteredBy);
+
       if (!this.searchForm) throw `#${filteredBy} is not in DOM`;
       // this.searchForm.component.attach(this); // is it necessary?
       this.searchForm.addEventListener('formChange', () =>
@@ -58,6 +115,54 @@ const FilterMixin = {
       );
     }
   },
+  isIndexBasedSearch(): boolean {
+    return this.filteredOn === FilterMode.Index && this.dataSrcIndex;
+  },
+  onIndexSearch(submitEvent: any): void {
+    this.localResources['ldp:contains'] = []; // empty the previous results
+    if (!hasSetLocalData(store)) {
+      throw new Error('Store does not support setLocalData method');
+    }
+    store.setLocalData(this.localResources, this.dataSrc, false);
+    if (this.loader) {
+      this.loader.toggleAttribute('hidden', false);
+    }
+
+    const filterValues = submitEvent.target.parentElement.component.value;
+    this.triggerIndexSearch(filterValues);
+  },
+  async triggerIndexSearch(filterValues: Record<string, any>) {
+    const queryOptions: IndexQueryOptions = {
+      dataSrcProfile: this.dataSrcProfile,
+      dataSrcIndex: this.dataSrcIndex,
+      dataRdfType: this.dataRdfType,
+      filterValues,
+    };
+
+    try {
+      if (!hasQueryIndex(store)) {
+        throw new Error('Store does not support queryIndex method');
+      }
+      const results = await store.queryIndex(queryOptions);
+
+      // Update the local container with results
+      this.localResources['ldp:contains'] = results;
+      if (!hasSetLocalData(store)) {
+        throw new Error('Store does not support setLocalData method');
+      }
+      store.setLocalData(this.localResources, this.dataSrc, true);
+      this.populate();
+
+      if (this.loader) {
+        this.loader.toggleAttribute('hidden', true);
+      }
+    } catch (error) {
+      console.error('Error querying index:', error);
+      if (this.loader) {
+        this.loader.toggleAttribute('hidden', true);
+      }
+    }
+  },
   get filters(): SearchQuery {
     return this.searchForm?.component?.value ?? {};
   },
@@ -67,8 +172,31 @@ const FilterMixin = {
       this.filterList();
     }
   },
+  async initLocalDataSourceContainerForSearchResults() {
+    const idField = Array.from(Array(20), () =>
+      Math.floor(Math.random() * 36).toString(36),
+    ).join('');
+
+    this.dataSrc = `store://local.${idField}/`;
+    this.localResources = {
+      '@context': 'https://cdn.startinblox.com/owl/context.jsonld',
+      '@type': 'ldp:Container',
+      '@id': this.dataSrc,
+      'ldp:contains': new Array<any>(),
+      permissions: ['view'],
+    };
+
+    if (!hasSetLocalData(store)) {
+      throw new Error('Store does not support setLocalData method');
+    }
+    await store.setLocalData(this.localResources, this.dataSrc, true);
+    if (this.loader) this.loader.toggleAttribute('hidden', true);
+  },
   isFilteredOnServer() {
-    return this.filteredOn === 'server' && !!this.fetchData;
+    return this.filteredOn === FilterMode.Server && !!this.fetchData;
+  },
+  isFilteredByIndex() {
+    return this.filteredOn === FilterMode.Index;
   },
   async onServerSearchChange() {
     await this.fetchData(this.dataSrc);
@@ -90,6 +218,17 @@ const FilterMixin = {
     }
     return;
   },
+  async applyPostProcessors(
+    resources: object[],
+    listPostProcessors: Function[],
+    div: HTMLElement,
+    context: string,
+  ): Promise<void> {
+    //TODO: Reorder by "pertinence" ??
+    const nextProcessor = listPostProcessors.shift();
+    if (nextProcessor)
+      await nextProcessor(resources, listPostProcessors, div, context);
+  },
   async filterCallback(
     resources: object[],
     listPostProcessors: PostProcessorRegistry,
@@ -106,7 +245,7 @@ const FilterMixin = {
         this.searchForm,
       );
       resources = resources.filter((_v, index) => filteredResources[index]);
-      this.resources = [...resources];
+      this.localResources = [...resources];
     }
     const nextProcessor = listPostProcessors.shift();
     if (nextProcessor)
@@ -124,7 +263,7 @@ const FilterMixin = {
     await this.populate();
   },
   async getValuesOfField(field: string) {
-    const arrayOfDataObjects = this.resource['listPredicate'];
+    const arrayOfDataObjects = await this.resource['listPredicate'];
     const arrayOfDataIds: string[] = [];
     for (const obj of arrayOfDataObjects) {
       // for each element, if it's an object, catch all elements in 'ldp:contains' key
@@ -144,7 +283,7 @@ const FilterMixin = {
         continue;
       }
       // If it's a container, fetch its children
-      const children = nextArrayOfObjects['listPredicate'];
+      const children = await nextArrayOfObjects['listPredicate'];
       if (!children) continue;
       arrayOfDataIds.push(...children.map(child => child['@id']));
     }

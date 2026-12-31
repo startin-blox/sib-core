@@ -1,0 +1,27 @@
+{
+  "@context": {
+    "@vocab": "https://cdn.startinblox.com/owl#",
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "dct": "http://purl.org/dc/terms/",
+    "title": "dct:title",
+    "description": "dct:description"
+  },
+  "@id": "/examples/data/catalog/events/event-1.jsonld",
+  "@type": "dcat:Dataset",
+  "title": "Coliving",
+  "description": "Some description",
+  "created": "2020-07-09",
+  "modified": "2020-07-09",
+  "contactPoint": {
+    "@id": "/examples/data/list/users/user-1.jsonld"
+  },
+  "spatial": {
+    "@type": "Location",
+    "title": "Unknown"
+  },
+  "theme": {
+    "@id": "http://example.com/themes/community"
+  },
+  "seats": 12,
+  "permissions": []
+}

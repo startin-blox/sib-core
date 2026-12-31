@@ -1,6 +1,7 @@
 import { Sib } from '../libs/Sib.ts';
 import { setDeepProperty, transformArrayToContainer } from '../libs/helpers.ts';
-import { store } from '../libs/store/store.ts';
+import { StoreService } from '../libs/store/storeService.ts';
+
 import type { WidgetInterface } from '../mixins/interfaces.ts';
 import { NextMixin } from '../mixins/nextMixin.ts';
 import { StoreMixin } from '../mixins/storeMixin.ts';
@@ -11,6 +12,7 @@ import { html, render } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { trackRenderAsync } from '../logger.ts';
 
+const store = StoreService.getInstance();
 export const SolidForm = {
   name: 'solid-form',
   use: [WidgetMixin, StoreMixin, NextMixin, ValidationMixin],
@@ -171,12 +173,15 @@ export const SolidForm = {
   },
   async submitForm(): Promise<void> {
     let id: string;
+    const submitted = JSON.stringify(this.value);
     try {
       id = (await this.save()) || this.getFormValue()['@id'];
     } catch (_e) {
       return;
     }
-    this.reset();
+    // with autosave, do not revert what the user changed during the save
+    if (!this.isSavingAutomatically || submitted === JSON.stringify(this.value))
+      this.reset();
     this.goToNext({ '@id': id });
   },
   async onInput(): Promise<void> {
@@ -296,6 +301,7 @@ export const SolidForm = {
   populate: trackRenderAsync(async function (): Promise<void> {
     this.element.oninput = () => this.onInput(); // prevent from firing change multiple times
     this.element.onchange = () => this.onChange();
+    // this._resource = await store.get(this.resourceId);
     const fields = await this.getFields();
     const widgetTemplates = await Promise.all(
       fields.map((field: string) => this.createWidgetTemplate(field)),

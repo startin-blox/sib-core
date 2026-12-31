@@ -42,10 +42,10 @@ describe('solid-form', { testIsolation: false }, function () {
     cy.get('#form-edition-1').then($el => {
       return (<any>$el[0]).component.getFormValue().then(res => {
         expect(res).to.deep.equal({
-          '@id': '/examples/data/list/event-1.jsonld',
+          '@id': '/examples/data/list/events/event-1.jsonld',
           contact: {
             email: 'admin@example.com',
-            '@id': '/examples/data/list/user-1.jsonld',
+            '@id': '/examples/data/list/users/user-1.jsonld',
           },
           name: 'Coliving in BZH',
         });
@@ -65,9 +65,9 @@ describe('solid-form', { testIsolation: false }, function () {
         expect(res).to.deep.equal({
           name: 'Coliving in BZH',
           contact: {
-            '@id': '/examples/data/list/user-4.jsonld',
+            '@id': '/examples/data/list/users/user-4.jsonld',
           },
-          '@id': '/examples/data/list/event-1.jsonld',
+          '@id': '/examples/data/list/events/event-1.jsonld',
         });
       });
     });
@@ -79,7 +79,7 @@ describe('solid-form', { testIsolation: false }, function () {
     );
     cy.get('#form-edition-2 select').should(
       'have.value',
-      '{"@id": "/examples/data/list/user-1.jsonld"}',
+      '{"@id": "/examples/data/list/users/user-1.jsonld"}',
     );
 
     // Nested container
@@ -88,12 +88,12 @@ describe('solid-form', { testIsolation: false }, function () {
         expect(res).to.deep.equal({
           skills: {
             'ldp:contains': [
-              { '@id': '/examples/data/list/skill-2.jsonld' },
-              { '@id': '/examples/data/list/skill-3.jsonld' },
+              { '@id': '/examples/data/list/skills/skill-2.jsonld' },
+              { '@id': '/examples/data/list/skills/skill-3.jsonld' },
             ],
-            '@id': '/examples/data/list/user-1-skills.jsonld',
+            '@id': '/examples/data/list/users/user-1-skills.jsonld',
           },
-          '@id': '/examples/data/list/user-1.jsonld',
+          '@id': '/examples/data/list/users/user-1.jsonld',
         });
       });
     });
@@ -101,8 +101,12 @@ describe('solid-form', { testIsolation: false }, function () {
 
   it('widget creation', () => {
     cy.get('#form-3 solid-form-dropdown')
-      .should('have.attr', 'range', '/examples/data/list/skills.jsonld')
-      .should('have.attr', 'data-src', '/examples/data/list/skills.jsonld')
+      .should('have.attr', 'range', '/examples/data/list/skills/skills.jsonld')
+      .should(
+        'have.attr',
+        'data-src',
+        '/examples/data/list/skills/skills.jsonld',
+      )
       .should('have.attr', 'order-desc', 'name')
       .should('have.attr', 'name', 'skills');
 
@@ -241,7 +245,11 @@ describe('solid-form', { testIsolation: false }, function () {
     // Verify addable's attributes are passed in the solid-form-dropdown-addable
     cy.get('solid-form#form-addable > form > solid-form-dropdown-addable')
       .should('have.attr', 'name', 'skills')
-      .and('have.attr', 'addable-data-src', '/examples/data/list/users.jsonld')
+      .and(
+        'have.attr',
+        'addable-data-src',
+        '/examples/data/list/users/users.jsonld',
+      )
       .and('have.attr', 'addable-fields', 'name')
       .and(
         'have.attr',
@@ -266,7 +274,7 @@ describe('solid-form', { testIsolation: false }, function () {
   });
 
   it('autosaves form', () => {
-    cy.spy(win.sibStore, 'patch');
+    cy.spy(win.sibStore, 'patch').as('patch');
     cy.get('solid-form#form-autosave')
       .find('input[type="submit"]')
       .should('not.exist');
@@ -275,25 +283,14 @@ describe('solid-form', { testIsolation: false }, function () {
       .then(() => {
         expect(win.sibStore.patch).to.have.callCount(0);
       });
-    cy.get('solid-form#form-autosave input[name="username"]')
-      .blur()
-      .then(() => {
-        cy.wait(200).then(() => {
-          expect(win.sibStore.patch).to.have.callCount(1);
-        });
-      });
-    cy.get('solid-form#form-autosave [data-index="skills0"] button')
-      .click()
-      .then(() => {
-        expect(win.sibStore.patch).to.have.callCount(2);
-      });
-    cy.get('solid-form#form-autosave [data-index="skills1"] select')
-      .select('PHP')
-      .then(() => {
-        cy.wait(200).then(() => {
-          expect(win.sibStore.patch).to.have.callCount(3);
-        });
-      });
+    cy.get('solid-form#form-autosave input[name="username"]').blur();
+    cy.get('@patch').should('have.callCount', 1);
+    cy.get('solid-form#form-autosave [data-index="skills0"] button').click();
+    cy.get('@patch').should('have.callCount', 2);
+    cy.get('solid-form#form-autosave [data-index="skills1"] select').select(
+      'PHP',
+    );
+    cy.get('@patch').should('have.callCount', 3);
 
     // Without autosave, no requests
     cy.get('solid-form#form-autosave').then($el => {
@@ -378,5 +375,135 @@ describe('solid-form', { testIsolation: false }, function () {
       .should('have.attr', 'class', 'submitB-class2')
       .find('button')
       .should('exist');
+  });
+});
+
+describe('solid-form autosave during an update', () => {
+  const form = 'solid-form#form-autosave';
+  const selects = `${form} solid-multiple-form select`;
+  const skillsUrl = '/examples/data/list/users/user-1-skills.jsonld';
+  const skill = (n: number) =>
+    `{"@id": "/examples/data/list/skills/skill-${n}.jsonld"}`;
+
+  const shouldHaveSkills = (...ids: number[]) =>
+    cy.get(selects).should($selects => {
+      expect([...$selects].map((s: any) => s.value)).to.deep.equal(
+        ids.map(skill),
+      );
+    });
+
+  // Changes the list on the server side, then makes the store fetch it again
+  const serverSends = (...ids: number[]) => {
+    cy.intercept('GET', `**${skillsUrl}`, {
+      headers: { 'content-type': 'application/ld+json' },
+      body: {
+        '@context': 'https://cdn.startinblox.com/owl/context.jsonld',
+        '@id': skillsUrl,
+        '@type': 'ldp:Container',
+        'ldp:contains': ids.map(n => ({
+          '@id': `/examples/data/list/skills/skill-${n}.jsonld`,
+        })),
+      },
+    });
+    cy.window().then((w: any) => w.sibStore.patch({}, skillsUrl));
+  };
+
+  beforeEach(() => {
+    cy.visit('/examples/e2e/solid-form.html');
+    shouldHaveSkills(2, 3);
+  });
+
+  it('keeps the choice and the focus made while a save is pending', () => {
+    // Holds each save until the test releases it
+    const pending: Array<() => void> = [];
+    cy.window().then((w: any) => {
+      const patch = w.sibStore.patch.bind(w.sibStore);
+      cy.stub(w.sibStore, 'patch').callsFake(
+        (...args) =>
+          new Promise(resolve => pending.push(() => resolve(patch(...args)))),
+      );
+    });
+
+    cy.get(`${form} input[name="username"]`).type('a').blur();
+    cy.wrap(pending).should('have.length', 1);
+    cy.get(selects).eq(1).select('PHP').focus();
+    cy.get(selects)
+      .eq(1)
+      .then($select => {
+        cy.wrap($select[0]).as('chosen');
+      });
+    cy.wrap(pending).should('have.length', 2);
+    const updated = cy.stub();
+    cy.get(`${form} solid-multiple-form`).then($multiple => {
+      $multiple[0].addEventListener('populate', updated);
+      pending[0](); // the second save stays pending
+    });
+    cy.wrap(updated).should('have.been.called');
+
+    cy.get('@chosen').should($chosen => {
+      expect($chosen[0].isConnected).to.be.true;
+      expect($chosen[0]).to.have.value(skill(5));
+      expect($chosen[0]).to.equal($chosen[0].ownerDocument.activeElement);
+    });
+    shouldHaveSkills(2, 5);
+    // The text typed before the save is not reverted either
+    cy.get(`${form} input[name="username"]`).should('have.value', 'admina');
+    cy.then(() => pending[1]());
+  });
+
+  it('applies server changes and keeps the widgets still in the list', () => {
+    cy.get(selects).eq(1).as('javascript');
+    cy.get('@javascript').then($select => {
+      const select = $select[0];
+      serverSends(4, 3, 6);
+      shouldHaveSkills(4, 3, 6);
+      cy.get(selects)
+        .eq(1)
+        .should($kept => expect($kept[0]).to.equal(select));
+      serverSends(3);
+      shouldHaveSkills(3);
+      cy.get(selects).should($kept => expect($kept[0]).to.equal(select));
+      serverSends();
+      cy.get(selects).should('not.exist');
+    });
+  });
+
+  it('removes the clicked item and can add one again', () => {
+    cy.get(`${form} [data-index="skills0"] button`).click();
+    shouldHaveSkills(3);
+    cy.get(`${form} [data-index="skills1"] select`).should(
+      'have.value',
+      skill(3),
+    );
+    cy.get(`${form} solid-multiple-form > button`).click();
+    cy.get(`${form} [data-index="skills2"] select`).should('have.value', '');
+    // a server change keeps the new empty item
+    serverSends(3, 4);
+    cy.get(selects).should('have.length', 3);
+    cy.get(selects).eq(1).should('have.value', '');
+  });
+
+  it('keeps an added item once the server has it', () => {
+    cy.get(`${form} solid-multiple-form > button`).click();
+    cy.get(selects)
+      .should('have.length', 3)
+      .eq(2)
+      .find('option')
+      .contains('Git');
+    cy.intercept('PATCH', '**/user-1.jsonld', { delay: 500, body: {} }).as(
+      'save',
+    );
+    cy.get(selects)
+      .eq(2)
+      .then($select => {
+        const select = $select[0];
+        cy.wrap(select).select('Git');
+        serverSends(2, 3, 6);
+        cy.wait('@save');
+        shouldHaveSkills(2, 3, 6);
+        cy.get(selects)
+          .eq(2)
+          .should($kept => expect($kept[0]).to.equal(select));
+      });
   });
 });

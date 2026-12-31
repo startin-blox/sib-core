@@ -1,0 +1,45 @@
+{
+  "@id": "/examples/data/catalog/users/user-4.jsonld",
+  "first_name": "Pierre",
+  "description": "Pierre",
+  "last_name": "DLC",
+  "title": "DLC",
+  "dct:username": "pierre",
+  "dct:email": "pierredelacroix@happy-dev.fr",
+  "name": "Pierre DLC",
+  "available": false,
+  "domain": {
+    "@context": {
+      "@vocab": "https://cdn.startinblox.com/owl#",
+      "dcat": "http://www.w3.org/ns/dcat#",
+      "dct": "http://purl.org/dc/terms/",
+      "title": "dct:title",
+      "description": "dct:description"
+    },
+    "@id": "/examples/data/catalog/users/user-4-skills.jsonld",
+    "@type": "dcat:Catalog",
+    "dcat:dataset": [
+      {
+        "@id": "/examples/data/catalog/skills/skill-1.jsonld"
+      },
+      {
+        "@id": "/examples/data/catalog/skills/skill-2.jsonld"
+      },
+      {
+        "@id": "/examples/data/catalog/skills/skill-4.jsonld"
+      }
+    ],
+    "permissions": ["view"]
+  },
+  "profile": {
+    "@id": "/examples/data/catalog/profile-4.jsonld"
+  },
+  "@type": "foaf:user",
+  "permissions": ["view"],
+  "@context": [
+    "https://cdn.startinblox.com/owl/context.jsonld",
+    {
+      "dcat": "http://www.w3.org/ns/dcat#"
+    }
+  ]
+}

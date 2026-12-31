@@ -7,13 +7,18 @@
     "@type": "dcat:Catalog",
     "dcat:dataset": [
       {
-        "@id": "/examples/data/catalog/skill-1.jsonld"
+        "@id": "/examples/data/catalog/skills/skill-1.jsonld"
       },
       {
-        "@id": "/examples/data/catalog/skill-4.jsonld"
+        "@id": "/examples/data/catalog/skills/skill-4.jsonld"
       }
     ]
   },
   "permissions": ["view"],
-  "@context": "https://cdn.startinblox.com/owl/context.jsonld"
+  "@context": [
+    "https://cdn.startinblox.com/owl/context.jsonld",
+    {
+      "dcat": "http://www.w3.org/ns/dcat#"
+    }
+  ]
 }

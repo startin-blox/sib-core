@@ -31,7 +31,7 @@ describe('solid-form-richeditor-spec', function () {
     );
     cy.get('#tinymce-editor1 solid-form-editor > div > div')
       .children()
-      .should('have.length', 4);
+      .should('have.length', 5);
     cy.get('#tinymce-editor1 solid-form-editor > div > div')
       .children()
       .eq(0)

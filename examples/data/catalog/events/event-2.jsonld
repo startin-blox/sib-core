@@ -1,0 +1,27 @@
+{
+  "@context": {
+    "@vocab": "https://cdn.startinblox.com/owl#",
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "dct": "http://purl.org/dc/terms/",
+    "title": "dct:title",
+    "description": "dct:description"
+  },
+  "@id": "/examples/data/catalog/events/event-2.jsonld",
+  "@type": "dcat:Dataset",
+  "title": "Workshop",
+  "description": "A practical workshop session.",
+  "created": "2020-05-10",
+  "modified": "2020-05-10",
+  "spatial": {
+    "@type": "Location",
+    "title": "Opéra"
+  },
+  "theme": {
+    "@id": "http://example.com/themes/workshop"
+  },
+  "contactPoint": {
+    "@id": "/examples/data/list/users/user-2.jsonld"
+  },
+  "seats": 2,
+  "permissions": []
+}

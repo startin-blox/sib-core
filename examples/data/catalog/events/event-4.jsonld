@@ -1,0 +1,27 @@
+{
+  "@context": {
+    "@vocab": "https://cdn.startinblox.com/owl#",
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "dct": "http://purl.org/dc/terms/",
+    "title": "dct:title",
+    "description": "dct:description"
+  },
+  "@id": "/examples/data/catalog/events/event-4.jsonld",
+  "@type": "dcat:Dataset",
+  "title": "Assemblée générale",
+  "description": "Annual general assembly discussing key organizational matters.",
+  "created": "2020-05-10",
+  "modified": "2020-05-10",
+  "spatial": {
+    "@type": "Location",
+    "title": "Marseille"
+  },
+  "theme": {
+    "@id": "http://example.com/themes/governance"
+  },
+  "contactPoint": {
+    "@id": "/examples/data/list/users/user-4.jsonld"
+  },
+  "seats": 55,
+  "permissions": []
+}

@@ -1,6 +1,6 @@
 # Getting started
 
-> Before you begin, please review [our contribution guidelines](https://git.startinblox.com/documentation/doc/wikis/Contribution-guidelines):)
+> Before you begin, please review [our contribution guidelines](https://github.com/startin-blox/sib-core/blob/master/CONTRIBUTING.md):)
 
 This documentation is intended for developers who wish to contribute to the core of the framework.
 
@@ -21,6 +21,8 @@ npm run dev
 
 You can now see examples at [http://127.0.0.1:3000](http://127.0.0.1:3000/).
 
+
+
 ## Adding new features
 To develop new features for `sib-core`, you can add an HTML example file in `/examples` directory and link it in `/index.html`.
 Don't forget to import the framework:
@@ -30,6 +32,19 @@ Don't forget to import the framework:
 ```
 You can now write HTML using `sib-core` and test it in your browser.
 
+## Documentation
+
+- **[Store API Documentation](./docs/store.md)** - Comprehensive guide to the StartinBlox Store API, including data retrieval, manipulation, and advanced querying capabilities.
+
+### Lightweight Store Import
+
+If you only need the store (without the full component framework), use the dedicated store entry point for a much smaller bundle:
+
+```javascript
+import { sibStore, StoreService, StoreType } from '@startinblox/core/store';
+```
+
+When loaded via a `<script>` tag, the store is also accessible via the `window.sib.store` namespace (e.g., `window.sib.store.ldp`, `window.sib.store.service`). See the [Store API Documentation](./docs/store.md) for details.
 
 ## Testing
 

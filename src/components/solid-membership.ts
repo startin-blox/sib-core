@@ -1,23 +1,31 @@
 import { Sib } from '../libs/Sib.ts';
-import { base_context, store } from '../libs/store/store.ts';
 import { NextMixin } from '../mixins/nextMixin.ts';
 import { ValidationMixin } from '../mixins/validationMixin.ts';
 
 import { html, render } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { normalizeContext } from '../libs/helpers.ts';
+import { AuthFetchResolver } from '../libs/store/auth/AuthFetchResolver.ts';
+import { base_context } from '../libs/store/impl/ldp/LdpStore.ts';
 import { trackRenderAsync } from '../logger.ts';
 import { ContextMixin } from '../mixins/contextMixin.ts';
+
+import { StoreService } from '../libs/store/storeService.ts';
 
 export const SolidMembership = {
   name: 'solid-membership',
   use: [NextMixin, ValidationMixin, ContextMixin],
   attributes: {
+    store: {
+      type: String,
+      default: null,
+    },
     dataSrc: {
       type: String,
       default: null,
       callback: function () {
         this.resourceId = this.dataSrc;
+        this.planRender();
       },
     },
     dataTargetSrc: {
@@ -45,46 +53,66 @@ export const SolidMembership = {
   },
   initialState: {
     renderPlanned: false,
+    store: null,
   },
   created(): void {
+    this.store = StoreService.getStore(this.element.getAttribute('store'));
+    if (!this.store) {
+      this.store = StoreService.getInstance();
+    }
     this.planRender();
   },
+  attached(): void {
+    // Render again when the user logs in after the first render
+    this.cleanupAuth = AuthFetchResolver.onAuthActivated(() =>
+      this.planRender(),
+    );
+  },
+  detached(): void {
+    this.cleanupAuth?.();
+  },
+  // Forget the loaded group, so that nothing can be written
+  resetMembership(): void {
+    this.currentMembers = undefined;
+    this.loadedSrc = undefined;
+    this.isMember = false;
+  },
   async populate() {
-    if (!store.session) return;
+    const src = this.resourceId;
 
-    // Retrieve the current user from the current store authenticated session
-    const currentUserSession = await store.session;
-    if (!currentUserSession) return;
+    // Retrieve the current user from the current this.store authenticated session
+    const currentUserSession = await this.store.session;
+    if (!currentUserSession?.webId) return this.resetMembership();
 
     if (!this.dataTargetSrc) this.userId = await currentUserSession.webId;
     else this.userId = this.dataTargetSrc;
 
-    if (!this.userId) return;
+    if (!this.userId || !src) return this.resetMembership();
 
     // Retrieve the group resource
-    this.resource = await store.getData(this.resourceId);
-    if (!this.resource) return;
+    const resource = await this.store.getData(src);
+    if (src !== this.resourceId) return; // data-src changed in the meantime
+    this.resource = resource;
+    if (!this.resource) return this.resetMembership();
 
     // Check if current user is member of this group ?
-    const memberPredicate = store.getExpandedPredicate(
+    const memberPredicate = this.store.getExpandedPredicate(
       'user_set',
       normalizeContext(base_context),
     );
     if (!memberPredicate) return;
-    this.currentMembers = await this.resource[memberPredicate];
+    const members = await this.resource[memberPredicate];
 
-    if (!Array.isArray(this.currentMembers)) {
-      this.currentMembers = [this.currentMembers];
-    }
-
-    this.currentMembers = this.currentMembers.map(member => {
+    // A group without any member may have no `user_set` at all
+    this.currentMembers = [members ?? []].flat().map(member => {
       return { '@id': member['@id'] };
     });
+    this.loadedSrc = src;
 
     // Check if current user is member of this group
-    this.isMember = this.currentMembers
-      ? this.currentMembers.some(member => member['@id'] === this.userId)
-      : false;
+    this.isMember = this.currentMembers.some(
+      member => member['@id'] === this.userId,
+    );
   },
   planRender() {
     if (!this.renderPlanned) {
@@ -106,7 +134,7 @@ export const SolidMembership = {
       '@context': this.context,
       user_set: this.currentMembers,
     };
-    return store.patch(currentRes, this.dataSrc).then(response => {
+    return this.store.patch(currentRes, this.dataSrc).then(response => {
       if (!response) {
         console.warn(
           `Error while joining group ${this.dataSrc} for user ${this.userId}`,
@@ -134,7 +162,7 @@ export const SolidMembership = {
       '@context': this.context,
       user_set: userSet,
     };
-    return store.patch(currentRes, this.dataSrc).then(response => {
+    return this.store.patch(currentRes, this.dataSrc).then(response => {
       if (!response) {
         console.warn(
           `Error while leaving group ${this.dataSrc} for user ${this.userId}`,
@@ -151,7 +179,10 @@ export const SolidMembership = {
       this.planRender();
     });
   },
-  switchMembership() {
+  async switchMembership() {
+    // Never write before the group is loaded, or when nobody is logged in
+    const session = await this.store.session;
+    if (!session?.webId || this.loadedSrc !== this.dataSrc) return;
     if (this.isMember) {
       return this.leaveGroup();
     }
