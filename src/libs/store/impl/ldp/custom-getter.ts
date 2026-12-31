@@ -429,10 +429,18 @@ export class CustomGetter {
   }
 
   merge(resource: CustomGetter) {
-    this.resource = {
-      ...this.getResourceData(),
-      ...resource.getResourceData(),
-    };
+    const current = this.getResourceData();
+    const incoming = resource.getResourceData();
+    // A federation source list only references its sources. Such a reference
+    // must not overwrite the @type or permissions of the source itself, or the
+    // result would depend on which response was cached last.
+    const isSourceReference =
+      incoming['@type'] ===
+        resource.getExpandedPredicate('sib:federatedContainer') &&
+      !incoming[resource.getExpandedPredicate('ldp:contains') as string];
+    this.resource = isSourceReference
+      ? { ...incoming, ...current }
+      : { ...current, ...incoming };
   }
 
   getResourceData(): object {
