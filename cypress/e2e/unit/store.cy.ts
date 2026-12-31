@@ -686,6 +686,175 @@ describe('store', { testIsolation: false }, function () {
     });
   });
 
+  describe('getData always settles', () => {
+    const SETTLE_TIMEOUT = 3000;
+
+    type ResourceReadyDetail = {
+      id?: string;
+      resource?: unknown;
+      fetchedResource?: unknown;
+    };
+
+    // Never wait forever: a promise that does not settle fails the assertion
+    const settleWithin = (promise: Promise<unknown>) =>
+      Promise.race([
+        promise.then(value => ({ settled: true, value })),
+        new Promise<{ settled: boolean; value: unknown }>(resolve =>
+          setTimeout(
+            () => resolve({ settled: false, value: undefined }),
+            SETTLE_TIMEOUT,
+          ),
+        ),
+      ]);
+
+    const recordResourceReady = (id: string) => {
+      const details: ResourceReadyDetail[] = [];
+      const handler = (event: Event) => {
+        const detail = (event as CustomEvent).detail;
+        if (detail?.id === id) details.push(detail);
+      };
+      document.addEventListener('resourceReady', handler);
+      return {
+        details,
+        stop: () => document.removeEventListener('resourceReady', handler),
+      };
+    };
+
+    const resourceBody = (id: string) => ({
+      '@id': id,
+      '@type': 'foaf:Person',
+      'sib:username': 'test-user',
+      '@context': {
+        foaf: 'http://xmlns.com/foaf/0.1/',
+        sib: 'https://cdn.startinblox.com/owl#',
+      },
+    });
+
+    const resourceWithInvalidContext = (id: string) => ({
+      ...resourceBody(id),
+      '@context': { name: 42 }, // a term value must be a string or an object
+    });
+
+    it('resolves with null when caching fails', () => {
+      cy.wrap(null).then(async () => {
+        const store = new LdpStore({});
+        const id = '/examples/data/getdata-settles/caching-fails.jsonld';
+        let fetches = 0;
+        store.fetchData = () => {
+          fetches++;
+          return Promise.resolve(resourceBody(id));
+        };
+        store.cache.linkUrlWithId = () =>
+          Promise.reject(new Error('cache write failure'));
+
+        const recorder = recordResourceReady(id);
+        const result = await settleWithin(store.getData(id, {}));
+        recorder.stop();
+
+        expect(result.settled, 'getData must settle').to.equal(true);
+        expect(result.value).to.equal(null);
+        expect(fetches).to.equal(1);
+        expect(store.loadingList.has(id)).to.equal(false);
+        expect(recorder.details).to.have.length(1);
+        expect(recorder.details[0].resource).to.equal(null);
+        expect(recorder.details[0].fetchedResource).to.equal(null);
+      });
+    });
+
+    it('fetches the resource when the first cache check throws', () => {
+      cy.wrap(null).then(async () => {
+        const store = new LdpStore({});
+        const id = '/examples/data/getdata-settles/cache-check-throws.jsonld';
+        let fetches = 0;
+        store.fetchData = () => {
+          fetches++;
+          return Promise.resolve(resourceBody(id));
+        };
+        store.cache.has = () => Promise.reject(new Error('cache read failure'));
+
+        const result = await settleWithin(store.getData(id, {}));
+
+        expect(result.settled, 'getData must settle').to.equal(true);
+        expect(result.value, 'the fetched resource').to.not.equal(null);
+        expect(fetches).to.equal(1);
+        expect(store.loadingList.size).to.equal(0);
+      });
+    });
+
+    it('resolves with null when the resource has an invalid @context', () => {
+      cy.wrap(null).then(async () => {
+        const store = new LdpStore({});
+        const id = '/examples/data/getdata-settles/invalid-context.jsonld';
+        let fetches = 0;
+        store.fetchData = () => {
+          fetches++;
+          return Promise.resolve(resourceWithInvalidContext(id));
+        };
+
+        const recorder = recordResourceReady(id);
+        const result = await settleWithin(store.getData(id, {}));
+        recorder.stop();
+
+        expect(result.settled, 'getData must settle').to.equal(true);
+        expect(result.value).to.equal(null);
+        expect(fetches).to.equal(1);
+        expect(store.loadingList.has(id)).to.equal(false);
+        expect(recorder.details).to.have.length(1);
+        expect(recorder.details[0].resource).to.equal(null);
+      });
+    });
+
+    it('settles every simultaneous caller with null when it fails', () => {
+      cy.wrap(null).then(async () => {
+        const store = new LdpStore({});
+        const id = '/examples/data/getdata-settles/simultaneous.jsonld';
+        let fetches = 0;
+        store.fetchData = () => {
+          fetches++;
+          return Promise.resolve(resourceWithInvalidContext(id));
+        };
+
+        const results = await Promise.all([
+          settleWithin(store.getData(id, {})),
+          settleWithin(store.getData(id, {})),
+          settleWithin(store.getData(id, {})),
+        ]);
+
+        for (const result of results) {
+          expect(result.settled, 'every caller must settle').to.equal(true);
+          expect(result.value).to.equal(null);
+        }
+        expect(fetches, 'a single request for all the callers').to.equal(1);
+        expect(store.loadingList.has(id)).to.equal(false);
+      });
+    });
+
+    it('succeeds on a later call after a failure', () => {
+      cy.wrap(null).then(async () => {
+        const store = new LdpStore({});
+        const id = '/examples/data/getdata-settles/later-call.jsonld';
+        let fetches = 0;
+        store.fetchData = () => {
+          fetches++;
+          return Promise.resolve(
+            fetches === 1 ? resourceWithInvalidContext(id) : resourceBody(id),
+          );
+        };
+
+        const failed = await settleWithin(store.getData(id, {}));
+        expect(failed.settled, 'the failing call must settle').to.equal(true);
+        expect(failed.value).to.equal(null);
+        expect(store.loadingList.has(id)).to.equal(false);
+
+        const succeeded = await settleWithin(store.getData(id, {}));
+        expect(succeeded.settled, 'a later call must settle').to.equal(true);
+        expect(succeeded.value, 'the fetched resource').to.not.equal(null);
+        expect(fetches).to.equal(2);
+        expect(store.loadingList.size).to.equal(0);
+      });
+    });
+  });
+
   it('refreshResource and localData', () => {
     cy.window().then(async (win: any) => {
       const store = win.sibStore;
