@@ -36,7 +36,7 @@ No job both runs the agent's code and can write to GitHub. The agent hands over 
 |---|---|---|---|
 | Choose the issue, publish | your computer | yes | yes |
 | Install dependencies | container | yes | no |
-| Agent | container | no, only the model | no |
+| Agent | container | only the model, and the CDNs in `allowed-hosts.json` | no |
 
 It asks GitHub for work, so GitHub never connects to the computer.
 

@@ -11,6 +11,8 @@ BASE=${BASE:-beta}
 STATE=${STATE:-$HOME/.local/state/sib-factory}
 IMAGE=factory-agent
 NET=factory-local
+OUTSIDE=factory-out
+PROXY=factory-proxy
 try=
 case "${1:-}" in
   '') ;;
@@ -27,7 +29,16 @@ exec 9> "$STATE/lock"
 flock -n 9 || { echo "Another worker is running" >&2; exit 1; }
 podman build -q -t "$IMAGE" -f "$HERE/Containerfile" "$HERE" > /dev/null
 
-# The agent's container: no GitHub access, no internet, none of this computer's files but the run's own folder.
+# The agent's network is closed. This filter is on both networks and only lets the listed CDNs through.
+podman network exists "$OUTSIDE" || podman network create "$OUTSIDE" > /dev/null
+echo "nameserver $(podman network inspect "$OUTSIDE" --format '{{(index .Subnets 0).Gateway}}')" > "$STATE/resolv.conf"
+trap 'podman rm -f -t 2 "$PROXY" > /dev/null 2>&1 || true' EXIT
+podman rm -f -t 2 "$PROXY" > /dev/null 2>&1 || true
+podman run -d --name "$PROXY" --network "$OUTSIDE" --network "$NET" --cap-drop all --security-opt no-new-privileges \
+  --memory 256m -v "$STATE/resolv.conf:/etc/resolv.conf:ro,Z" -v "$HERE/proxy.mjs:/proxy/proxy.mjs:ro,z" \
+  -v "$HERE/allowed-hosts.json:/proxy/allowed-hosts.json:ro,z" "$IMAGE" node /proxy/proxy.mjs 9>&- > /dev/null
+
+# The agent's container: no GitHub access, no internet but the listed CDNs, none of this computer's files but the run's own folder.
 box() {
   podman run --rm --cap-drop all --security-opt no-new-privileges --pids-limit 2000 --memory "${MEMORY:-4g}" --memory-swap "${MEMORY:-4g}" --shm-size 1g \
     -v "$job/work:/job/work:Z" -v "$job/out:/job/out:Z" "$@" 9>&-
@@ -38,18 +49,22 @@ run_issue() { # number, model
   job="$STATE/issue-$issue-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$job/out" "$job/in/factory"
   cp -r "$FACTORY_DIR/." "$job/in/factory"
+  cat "$HERE/AGENT.local.md" "$FACTORY_DIR/AGENT.md" > "$job/in/factory/AGENT.md"
   gh issue view "$issue" --json number,title,body > "$job/in/issue.json"
   git clone -q --branch "$BASE" "https://github.com/$GH_REPO.git" "$job/work"
   echo "Issue #$issue: installing dependencies"
+  # An interrupted download leaves a broken copy in the Cypress cache, hence the second attempt.
   # The only step with internet access. It runs the base branch's code, before the agent starts.
   box -v factory-cypress:/root/.cache/Cypress -v factory-npm:/root/.npm -w /job/work "$IMAGE" \
-    sh -c 'npm ci --no-audit --no-fund && npx cypress verify' > "$job/install.log" 2>&1 ||
+    sh -c 'npm ci --no-audit --no-fund && { npx cypress verify || { npx cypress install --force && npx cypress verify; }; }' > "$job/install.log" 2>&1 ||
     { tail -20 "$job/install.log" >&2; return 1; }
   echo "Issue #$issue: the agent is working (log: $job/out/events.jsonl)"
   # Caches are overlays (:O), so an agent cannot leave anything in them for the next run.
   box --network "$NET" -v factory-cypress:/root/.cache/Cypress:O -v "$job/in:/job/in:ro,Z" \
     -e WORK=/job/work -e OUT=/job/out -e ISSUE_FILE=/job/in/issue.json -e MODEL="$model" \
     -e MAX_MINUTES="${MAX_MINUTES:-60}" -e MAX_STEPS="${MAX_STEPS:-}" \
+    -e HTTP_PROXY="http://$PROXY:3128" -e HTTPS_PROXY="http://$PROXY:3128" \
+    -e NO_PROXY=localhost,127.0.0.1,0.0.0.0,factory-llm \
     -e OPENCODE_CONFIG_CONTENT="$(cat "$HERE/provider.json")" -e OPENCODE_DISABLE_MODELS_FETCH=1 \
     "$IMAGE" /job/in/factory/run-agent.sh || echo "The agent's container failed" >&2
   # A link in the results could make the next step read, and publish, a file of this computer.

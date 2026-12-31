@@ -65,7 +65,7 @@ MODEL_FILE=/path/to/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf ./model.sh start
 - The model comes from [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), folder `UD-IQ2_S`, both files.
 - Both scripts refuse to start when too little memory is available: 10 GB for the model, then 6 GB for the worker.
 - If the GPU runs out of memory, close other programs or lower `CTX`. For another model, change `local/provider.json` and `models.local` in `config.json`.
-- The agent runs in a container without internet, without your GitHub login, and without your files. It only reaches the model. Your login is used after it ends, to push the branch and open the PR.
+- The agent runs in a container without your GitHub login and without your files. It reaches the model and the few CDNs that the specs load (`local/allowed-hosts.json`), and nothing else: not the rest of the internet, nor your computer or your local network. Your login is used after it ends, to push the branch and open the PR.
 - The draft PRs are opened in your name, so on a protected branch somebody else has to approve them.
 - Runs are kept in `~/.local/state/sib-factory`. Delete old ones when you like.
 - Do not register your computer as a GitHub runner instead. GitHub [advises against it](https://docs.github.com/en/actions/reference/security/secure-use) for public repositories: a stranger's PR could run code on it.
