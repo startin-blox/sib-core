@@ -15,7 +15,11 @@ import {
   mergeContexts,
   normalizeContext,
 } from '../../../helpers.ts';
-import type { CacheManagerInterface } from '../../cache/CacheManager.ts';
+import type {
+  CacheEntryStatus,
+  CacheManagerInterface,
+  CacheSetOptions,
+} from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
@@ -106,6 +110,10 @@ export interface IndexQueryContainer {
   'ldp:contains': any[];
 }
 
+// Proxy of each cached data object, so that an in-memory cache, which returns
+// the same object on each read, always gives the same proxy.
+const proxies = new WeakMap<object, any>();
+
 export class LdpStore implements IStore<Resource> {
   cache: CacheManagerInterface;
   subscriptionIndex: Map<string, any>; // index of all the containers per resource
@@ -119,6 +127,7 @@ export class LdpStore implements IStore<Resource> {
   contextParser: JSONLDContextParser.ContextParser;
   private searchProvider: SearchProvider;
   private cleanupAuth?: () => void;
+  private mergeQueue: Promise<unknown> = Promise.resolve();
   private _session?: Promise<any>;
 
   constructor(private storeOptions: StoreOptions) {
@@ -251,95 +260,127 @@ export class LdpStore implements IStore<Resource> {
     if (serverSearch) {
       key = appendServerSearchToIri(key, serverSearch);
     }
-    if (
-      localData == null &&
-      (await this.cache.has(key)) &&
-      !this.loadingList.has(key)
-    ) {
-      const resource = await this.get(key);
-      if (resource?.isFullResource?.() && !forceFetch) return await resource; // if resource is not complete, re-fetch it
-    }
-    return new Promise(async resolve => {
-      document.addEventListener(
-        'resourceReady',
-        this.resolveResource(key, resolve),
-      );
-
-      if (!bypassLoadingList) {
-        if (this.loadingList.has(key)) return;
-        this.loadingList.add(key);
-      }
-
-      // Generate proxy
-      let clientContext = await this.contextParser.parse(
-        getRawContext(context),
-      );
-
-      let resource: any = null;
-      if (this._isLocalId(id)) {
-        if (localData == null) localData = {};
-        localData['@id'] = id;
-        resource = localData;
-      } else
-        try {
-          resource =
-            localData ||
-            (await this.fetchData(
-              id,
-              clientContext,
-              parentId,
-              serverPagination,
-              serverSearch,
-              headers,
-            ));
-        } catch (error) {
-          console.error(id, error);
+    // A persistent cache is slow enough for another call to load the resource
+    // while the cache is checked: get its result, not to fetch it a second time
+    let loaded: { resource: any } | undefined;
+    const onReady = this.resolveResource(key, resource => {
+      loaded = { resource };
+    });
+    document.addEventListener('resourceReady', onReady);
+    try {
+      if (localData == null && !this.loadingList.has(key)) {
+        const status = await this.getCacheStatus(key);
+        if (status === 'stale') {
+          // Expired: fetch it again, and do not merge its content into the
+          // fetched resource, which would keep properties removed meanwhile.
+          await this.cache.delete(key);
+        } else if (status === 'fresh') {
+          const resource = await this.get(key);
+          if (resource?.isFullResource?.() && !forceFetch)
+            return await resource; // if resource is not complete, re-fetch it
         }
-      if (!resource) {
+      }
+    } catch (error) {
+      // The cache is unusable: log the error and fetch the resource
+      console.error(id, error);
+    } finally {
+      document.removeEventListener('resourceReady', onReady);
+    }
+    if (loaded && localData == null && !forceFetch) return loaded.resource;
+    return new Promise(async resolve => {
+      try {
+        document.addEventListener(
+          'resourceReady',
+          this.resolveResource(key, resolve),
+        );
+
+        if (!bypassLoadingList) {
+          if (this.loadingList.has(key)) return;
+          this.loadingList.add(key);
+        }
+
+        // Generate proxy
+        let clientContext = await this.contextParser.parse(
+          getRawContext(context),
+        );
+
+        let resource: any = null;
+        if (this._isLocalId(id)) {
+          if (localData == null) localData = {};
+          localData['@id'] = id;
+          resource = localData;
+        } else
+          try {
+            resource =
+              localData ||
+              (await this.fetchData(
+                id,
+                clientContext,
+                parentId,
+                serverPagination,
+                serverSearch,
+                headers,
+              ));
+          } catch (error) {
+            console.error(id, error);
+          }
+        if (!resource) {
+          this.loadingList.delete(key);
+          document.dispatchEvent(
+            new CustomEvent('resourceReady', {
+              detail: { id: key, resource: null, fetchedResource: null },
+            }),
+          );
+          return;
+        }
+
+        const rawCtx = resource['@context'] || base_context;
+        const normalizedRawContext: JSONLDContextParser.JsonLdContextNormalized =
+          await this.contextParser.parse(
+            Array.isArray(rawCtx) ? rawCtx : [rawCtx],
+          );
+
+        if (resource)
+          clientContext = normalizeContext(
+            mergeContexts(clientContext, normalizedRawContext),
+          );
+
+        const serverContext = await this.contextParser.parse([
+          resource['@context'] || base_context,
+        ]);
+
+        // Cache proxy
+        await this.cacheGraph(
+          resource,
+          clientContext,
+          serverContext,
+          parentId ? parentId : key,
+          serverPagination,
+          serverSearch,
+        );
+        this.loadingList.delete(key);
+        const finalResource = await this.get(key);
+        document.dispatchEvent(
+          new CustomEvent('resourceReady', {
+            detail: {
+              id: key,
+              resource: finalResource,
+              fetchedResource: resource,
+            },
+          }),
+        );
+      } catch (error) {
+        // Context parsing or caching failed: settle like a failed fetch does,
+        // so that the callers and the loading list never stay stuck
+        console.error(id, error);
         this.loadingList.delete(key);
         document.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: { id: key, resource: null, fetchedResource: null },
           }),
         );
-        return;
+        resolve(null);
       }
-
-      const rawCtx = resource['@context'] || base_context;
-      const normalizedRawContext: JSONLDContextParser.JsonLdContextNormalized =
-        await this.contextParser.parse(
-          Array.isArray(rawCtx) ? rawCtx : [rawCtx],
-        );
-
-      if (resource)
-        clientContext = normalizeContext(
-          mergeContexts(clientContext, normalizedRawContext),
-        );
-
-      const serverContext = await this.contextParser.parse([
-        resource['@context'] || base_context,
-      ]);
-
-      // Cache proxy
-      await this.cacheGraph(
-        resource,
-        clientContext,
-        serverContext,
-        parentId ? parentId : key,
-        serverPagination,
-        serverSearch,
-      );
-      this.loadingList.delete(key);
-      const finalResource = await this.get(key);
-      document.dispatchEvent(
-        new CustomEvent('resourceReady', {
-          detail: {
-            id: key,
-            resource: finalResource,
-            fetchedResource: resource,
-          },
-        }),
-      );
     });
   }
 
@@ -432,18 +473,20 @@ export class LdpStore implements IStore<Resource> {
     // Either we modify it by adding the parentId and we end up with
     // a lot of cached permissions objects associated with the container top resource (like xxxxx/circles/)
     const customGetter = await this.initGetter();
-    await this.cache.linkUrlWithId(
-      parentId,
-      customGetter.getEmptyResource(
-        resources['@id'],
-        clientContext,
-        parentContext,
-      ) as any,
+    const emptyResource: any = customGetter.getEmptyResource(
+      resources['@id'],
+      clientContext,
+      parentContext,
     );
+    await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
     const flattenedResources: any = await jsonld.flatten(resources);
     const compactedResources: any[] = await Promise.all(
       flattenedResources.map(async r => jsonld.compact(await r, {})),
     );
+    // Only the fetched resource itself is a complete fetch: the other nodes of
+    // the graph are partial data merged into what is cached, which must not
+    // make an older copy fresh again.
+    const fetchedId = resources['@id'] || resources.id;
 
     for (const resource of compactedResources) {
       const id = resource['@id'] || resource.id;
@@ -483,17 +526,11 @@ export class LdpStore implements IStore<Resource> {
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
 
-      if (await this.get(key)) {
-        // if already cached, merge data
-        // await this.cache.get(key)?.merge(resourceProxy);
-        const resourceFromCache = await this.cache.get(key);
-        if (resourceFromCache) {
-          resourceFromCache.merge(resourceProxy);
-        }
-      } else {
-        // else, put in cache
-        await this.cacheResource(key, resourceProxy);
-      }
+      await this._mergeIntoCache(
+        key,
+        resourceProxy,
+        !fetchedId || id !== fetchedId,
+      );
     }
   }
 
@@ -501,9 +538,50 @@ export class LdpStore implements IStore<Resource> {
    * Put proxy in cache
    * @param key
    * @param resourceProxy
+   * @param options - `partial` when the proxy is data merged into the cached
+   * resource, and must not make it fresh again
    */
-  async cacheResource(key: string, resourceProxy: any) {
-    await this.cache.set(key, resourceProxy);
+  async cacheResource(
+    key: string,
+    resourceProxy: any,
+    options?: CacheSetOptions,
+  ) {
+    await this.cache.set(key, this._toCacheData(resourceProxy), options);
+  }
+
+  /**
+   * Plain data to store for a proxy
+   * @param resourceProxy
+   */
+  private _toCacheData(resourceProxy: any) {
+    const data = resourceProxy.toCacheData?.();
+    if (!data) return resourceProxy;
+    proxies.set(data, resourceProxy);
+    return data;
+  }
+
+  /**
+   * Cache the resource, merged with the cached one if any. Merges are queued:
+   * with a persistent cache, two concurrent ones would each start from their own
+   * copy, and the last one saved would discard the other.
+   * @param key
+   * @param resourceProxy
+   * @param partial - the resource is partial data merged into the cached one,
+   * and must not make it fresh again
+   */
+  private _mergeIntoCache(
+    key: string,
+    resourceProxy: any,
+    partial = false,
+  ): Promise<void> {
+    const merge = this.mergeQueue.then(async () => {
+      const cached: any = await this.get(key);
+      cached?.merge(resourceProxy);
+      // Save again: a persistent cache does not see changes made in memory
+      await this.cacheResource(key, cached ?? resourceProxy, { partial });
+    });
+    this.mergeQueue = merge.catch(() => undefined);
+    return merge;
   }
 
   /**
@@ -689,6 +767,19 @@ export class LdpStore implements IStore<Resource> {
   }
 
   /**
+   * Freshness of the resource cached for an id: 'fresh', 'stale' or 'missing'.
+   * A stale resource is still in the cache, but it is older than the maximum
+   * age of the cache manager: `getData` fetches it again instead of serving it.
+   *
+   * @param id - id of the resource
+   */
+  async getCacheStatus(id: string): Promise<CacheEntryStatus> {
+    if (!this.cache.getStatus)
+      return (await this.cache.has(id)) ? 'fresh' : 'missing';
+    return this.cache.getStatus(id);
+  }
+
+  /**
    * Returns the resource with id from the cache
    * @param id - id of the resource to retrieve
    *
@@ -707,8 +798,16 @@ export class LdpStore implements IStore<Resource> {
       id = appendServerSearchToIri(id, serverSearch);
     }
 
-    const resource = (await this.cache.get(id)) || null;
-    return resource;
+    const cached: any = await this.cache.get(id);
+    if (!cached?.sibCachedGetter) return cached || null;
+
+    let proxy = proxies.get(cached);
+    if (!proxy) {
+      const customGetter = await this.initGetter();
+      proxy = proxies.get(cached) ?? customGetter.fromCacheData(cached);
+      proxies.set(cached, proxy);
+    }
+    return proxy;
   }
 
   /**
@@ -718,7 +817,7 @@ export class LdpStore implements IStore<Resource> {
   async clearCache(id: string): Promise<void> {
     if (await this.cache.has(id)) {
       // For federation, clear each source
-      const resource = await this.cache.get(id);
+      const resource = await this.get(id);
       const predicate = resource ? await resource['listPredicate'] : null;
       if (predicate) {
         for (const child of predicate) {

@@ -1,5 +1,8 @@
 import type * as JSONLDContextParser from 'jsonld-context-parser';
-import type { CacheManagerInterface } from '../cache/CacheManager.ts';
+import type {
+  CacheManagerInterface,
+  CacheSetOptions,
+} from '../cache/CacheManager.ts';
 import type { KeycloakLoginOptions } from '../impl/federated-catalogue/FederatedCatalogueAPIWrapper.ts';
 import type { IndexQueryOptions } from '../impl/ldp/LdpStore.ts';
 import type { ServerPaginationOptions } from './options/server-pagination.ts';
@@ -98,7 +101,11 @@ export interface IStore<T> {
   fetchAuthn(iri: string, options: any): Promise<Response>;
 
   clearCache(id: string): Promise<void>;
-  cacheResource(key: string, resourceProxy: any): Promise<void>;
+  cacheResource(
+    key: string,
+    resourceProxy: any,
+    options?: CacheSetOptions,
+  ): Promise<void>;
   _getLanguage(): string;
   selectLanguage(selectedLanguageCode: string): void;
 

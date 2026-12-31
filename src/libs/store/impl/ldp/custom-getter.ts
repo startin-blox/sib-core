@@ -50,7 +50,24 @@ const NON_RDF_EXTENSIONS = [
   'eot',
 ];
 
+/**
+ * Plain data of a CustomGetter, which is what the cache manager stores: a
+ * persistent cache cannot keep the methods of the proxy. Contexts are raw.
+ */
+export interface CachedGetter {
+  '@id': string;
+  sibCachedGetter: true;
+  resourceId: string;
+  resource: any;
+  clientContext: object;
+  serverContext: object;
+  parentId: string;
+  serverPagination: object;
+  serverSearch: object;
+}
+
 export class CustomGetter {
+  private cacheData?: CachedGetter;
   resource: any; // content of the requested resource
   resourceId: string;
   clientContext: object; // context given by the app
@@ -146,11 +163,7 @@ export class CustomGetter {
 
       if (!this.isFullResource()) {
         // if resource is not complete, fetch it first
-        await this.getResource(
-          this.resourceId,
-          { ...this.clientContext, ...this.serverContext },
-          this.parentId,
-        );
+        await this.fetchOwnData();
       }
 
       // If the path contains dot, we need to traverse the path recursively
@@ -274,6 +287,62 @@ export class CustomGetter {
       store.subscribeResourceTo(this.resourceId, value['@id']);
       return resource ? await resource[path2.join('.')] : undefined; // return value
     }
+  }
+
+  /**
+   * Data to put in cache. The same object is returned on each call, so that an
+   * in-memory cache keeps being associated with this getter.
+   */
+  toCacheData(): CachedGetter {
+    if (this.cacheData) {
+      this.cacheData.resource = this.resource;
+      return this.cacheData;
+    }
+    this.cacheData = {
+      '@id': this.resource['@id'] && this.getCompactedIri(this.resource['@id']),
+      sibCachedGetter: true,
+      resourceId: this.resourceId,
+      resource: this.resource,
+      clientContext: getRawContext(this.clientContext),
+      serverContext: getRawContext(this.serverContext),
+      parentId: this.parentId,
+      serverPagination: this.serverPagination,
+      serverSearch: this.serverSearch,
+    };
+    return this.cacheData;
+  }
+
+  /**
+   * Rebuild the proxy of a resource read from the cache
+   * @param data - data returned by `toCacheData`
+   */
+  static fromCacheData(data: CachedGetter) {
+    const getter = new CustomGetter(
+      data.resourceId,
+      data.resource,
+      normalizeContext(data.clientContext),
+      normalizeContext(data.serverContext),
+      data.parentId,
+      data.serverPagination,
+      data.serverSearch,
+    );
+    getter.cacheData = data;
+    return getter.getProxy();
+  }
+
+  /**
+   * Fetch the resource itself. A persistent cache returns a copy of the data, so
+   * the fetched data is not necessarily merged into this object.
+   */
+  private async fetchOwnData(forceFetch = false) {
+    const fetched: any = await this.getResource(
+      this.resourceId,
+      { ...this.clientContext, ...this.serverContext },
+      this.parentId,
+      forceFetch,
+    );
+    const data = fetched?.getResourceData?.();
+    if (data) this.resource = data;
   }
 
   static getEmptyResource(id: string, clientContext, parentContext) {
@@ -513,12 +582,7 @@ export class CustomGetter {
     let permissions = this.resource[perms];
     if (!permissions) {
       // if no permission, re-fetch data from store
-      await this.getResource(
-        this.resourceId,
-        { ...this.clientContext, ...this.serverContext },
-        this.parentId,
-        true,
-      );
+      await this.fetchOwnData(true);
       permissions = this.resource[perms];
     }
 

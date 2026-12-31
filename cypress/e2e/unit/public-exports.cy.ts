@@ -61,6 +61,7 @@ const INDEX_EXPORTS = [
 ];
 
 const STORE_EXPORTS = [
+  'IndexedDBCacheManager',
   'SEMANTIZER',
   'StoreService',
   'StoreType',

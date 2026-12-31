@@ -55,8 +55,9 @@ const MultipleselectFormMixin = {
           this.setValue([value]);
         }
       } catch {
+        // a resource or a container: `populate` sets its items once loaded.
+        // The @id of a container must never be one of them
         this.dataSrc = value;
-        this.setValue([{ '@id': value }]);
       }
     }
 
@@ -65,8 +66,11 @@ const MultipleselectFormMixin = {
   },
   async populate() {
     const resources = await this.resource?.['listPredicate'];
-    if (!this.resource || (!resources && !Array.isArray(this.resource))) return;
-    this.setValue(resources);
+    if (!this.resource) return;
+    if (resources || Array.isArray(this.resource)) this.setValue(resources);
+    else if (!this.resource.isContainer?.())
+      this.setValue([{ '@id': this.dataSrc } as Resource]);
+    else return;
 
     // TODO: Rationalize or clean this commented code
     // console.log("Populate of multipleselectformmixin", this.dataSrc, this.resource, this.resourceId, this.resource['ldp:contains'])

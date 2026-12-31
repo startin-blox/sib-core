@@ -31,18 +31,14 @@ for (const [name, createCache] of managers) {
       );
     });
 
-    // FIXME: IndexedDB get() returns the stored shape ({ id }) instead of
-    // converting back to { '@id' }. The IndexedDB issue fixes this.
-    if (name === 'InMemoryCacheManager') {
-      it('resolves a resource by @id or URL via get', async () => {
-        const resource = { '@id': 'urn:get-id', name: 'Get Resource' };
-        await cache.set('/get/resource', resource as any);
+    it('resolves a resource by @id or URL via get', async () => {
+      const resource = { '@id': 'urn:get-id', name: 'Get Resource' };
+      await cache.set('/get/resource', resource as any);
 
-        expect(await cache.get('urn:get-id')).to.deep.equal(resource);
-        expect(await cache.get('/get/resource')).to.deep.equal(resource);
-        expect(await cache.get('/missing')).to.be.undefined;
-      });
-    }
+      expect(await cache.get('urn:get-id')).to.deep.equal(resource);
+      expect(await cache.get('/get/resource')).to.deep.equal(resource);
+      expect(await cache.get('/missing')).to.be.undefined;
+    });
 
     it('reports existence by @id and URL via has', async () => {
       const resource = { '@id': 'urn:has', foo: true };
@@ -124,40 +120,80 @@ for (const [name, createCache] of managers) {
       expect(await cache.has('/url2')).to.be.true;
     });
 
-    // FIXME: IndexedDB delete() removes only one URL mapping for an @id.
-    // The IndexedDB issue fixes this.
-    if (name === 'InMemoryCacheManager') {
-      it('removes every URL mapping when deleting by @id', async () => {
-        const resource = { '@id': 'urn:multi-delete', name: 'Shared' };
-        await cache.set('/x', resource as any);
-        await cache.set('/y', resource as any);
+    it('removes every URL mapping when deleting by @id', async () => {
+      const resource = { '@id': 'urn:multi-delete', name: 'Shared' };
+      await cache.set('/x', resource as any);
+      await cache.set('/y', resource as any);
 
-        expect(await cache.delete('urn:multi-delete')).to.be.true;
+      expect(await cache.delete('urn:multi-delete')).to.be.true;
 
-        expect(await cache.getById('urn:multi-delete')).to.be.undefined;
-        expect(await cache.getByUrl('/x')).to.be.undefined;
-        expect(await cache.getByUrl('/y')).to.be.undefined;
-        expect(await cache.getIdByUrl('/x')).to.be.undefined;
-        expect(await cache.getIdByUrl('/y')).to.be.undefined;
-        expect(await cache.has('/x')).to.be.false;
-        expect(await cache.has('/y')).to.be.false;
+      expect(await cache.getById('urn:multi-delete')).to.be.undefined;
+      expect(await cache.getByUrl('/x')).to.be.undefined;
+      expect(await cache.getByUrl('/y')).to.be.undefined;
+      expect(await cache.getIdByUrl('/x')).to.be.undefined;
+      expect(await cache.getIdByUrl('/y')).to.be.undefined;
+      expect(await cache.has('/x')).to.be.false;
+      expect(await cache.has('/y')).to.be.false;
+    });
+
+    it('removes every URL mapping when deleting by URL', async () => {
+      const resource = { '@id': 'urn:multi-delete-url', name: 'Shared' };
+      await cache.set('/x', resource as any);
+      await cache.set('/y', resource as any);
+
+      expect(await cache.delete('/x')).to.be.true;
+
+      expect(await cache.getById('urn:multi-delete-url')).to.be.undefined;
+      expect(await cache.getByUrl('/x')).to.be.undefined;
+      expect(await cache.getByUrl('/y')).to.be.undefined;
+      expect(await cache.getIdByUrl('/x')).to.be.undefined;
+      expect(await cache.getIdByUrl('/y')).to.be.undefined;
+      expect(await cache.has('/x')).to.be.false;
+      expect(await cache.has('/y')).to.be.false;
+    });
+
+    it('caches a URL again after the resource was deleted by @id', async () => {
+      await cache.set('/relinked', { '@id': 'urn:relinked' } as any);
+      expect(await cache.delete('urn:relinked')).to.be.true;
+
+      await cache.linkUrlWithId('/relinked', {
+        '@id': 'urn:relinked',
+        name: 'Relinked',
+      } as any);
+
+      expect(await cache.getIdByUrl('/relinked')).to.equal('urn:relinked');
+      expect(await cache.getByUrl('/relinked')).to.deep.equal({
+        '@id': 'urn:relinked',
+        name: 'Relinked',
       });
+    });
 
-      it('removes every URL mapping when deleting by URL', async () => {
-        const resource = { '@id': 'urn:multi-delete-url', name: 'Shared' };
-        await cache.set('/x', resource as any);
-        await cache.set('/y', resource as any);
+    it('keeps arrays of objects', async () => {
+      const resource = {
+        '@id': 'urn:container',
+        '@type': 'ldp:Container',
+        'ldp:contains': [
+          { '@id': 'urn:child-1', name: 'First', permissions: ['view'] },
+          { '@id': 'urn:child-2', name: 'Second' },
+        ],
+      };
+      await cache.set('/container', resource as any);
 
-        expect(await cache.delete('/x')).to.be.true;
+      const cached = await cache.getById('urn:container');
+      expect(cached).to.deep.equal(resource);
+      expect(cached?.['ldp:contains']).to.have.length(2);
+    });
 
-        expect(await cache.getById('urn:multi-delete-url')).to.be.undefined;
-        expect(await cache.getByUrl('/x')).to.be.undefined;
-        expect(await cache.getByUrl('/y')).to.be.undefined;
-        expect(await cache.getIdByUrl('/x')).to.be.undefined;
-        expect(await cache.getIdByUrl('/y')).to.be.undefined;
-        expect(await cache.has('/x')).to.be.false;
-        expect(await cache.has('/y')).to.be.false;
-      });
-    }
+    it('keeps a resource property named id', async () => {
+      const resource = {
+        '@id': 'urn:own-id',
+        id: 'own-id-property',
+        name: 'Own id',
+      };
+      await cache.set('/own-id', resource as any);
+
+      expect(await cache.getById('urn:own-id')).to.deep.equal(resource);
+      expect(await cache.get('/own-id')).to.deep.equal(resource);
+    });
   });
 }

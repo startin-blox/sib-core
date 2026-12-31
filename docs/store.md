@@ -17,6 +17,7 @@ The StartinBlox Store is a powerful data management layer that handles Linked Da
   - [Resource Relationships](#resource-relationships)
   - [Context & Expansion](#context--expansion)
 - [Configuration](#configuration)
+  - [Persistent cache (IndexedDBCacheManager)](#persistent-cache-indexeddbcachemanager)
 - [Interfaces and Types](#interfaces-and-types)
 - [Examples](#examples)
 
@@ -711,6 +712,63 @@ interface StoreOptions {
   cacheManager?: CacheManagerInterface; // Custom cache manager
 }
 ```
+
+### Persistent cache (IndexedDBCacheManager)
+
+`IndexedDBCacheManager` keeps the resources in IndexedDB, so they survive reloads and logouts. Its constructor takes the options of the cache:
+
+```javascript
+import { IndexedDBCacheManager, StoreService, StoreType } from '@startinblox/core/store';
+
+const cache = new IndexedDBCacheManager({
+  databaseName: `my-app-${userId}`,
+  maxAge: 24 * 60 * 60 * 1000, // one day
+});
+
+StoreService.init({
+  type: StoreType.LDP,
+  options: { cacheManager: cache },
+});
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `databaseName` | `string` | `'CacheManagerDB'` | Name of the IndexedDB database. It isolates the cached resources: two managers with different names never read the data of each other. |
+| `maxAge` | `number` | `Infinity` | Maximum age in milliseconds of a cached resource. An older resource is stale. Without it nothing expires. |
+
+#### Expiry
+
+Each resource is saved with the time it was saved. `cache.getStatus(ref)` tells the state of an entry, looked up by `@id` or by fetch URL, and `store.getCacheStatus(id)` gives the same status from the store:
+
+| Status | Meaning |
+|--------|---------|
+| `fresh` | Saved less than `maxAge` ago: `store.getData(id)` serves it from the cache. |
+| `stale` | Still stored, but older than `maxAge`: `store.getData(id)` fetches it again instead of serving it, and does not merge it into the fetched resource. `cache.get(ref)` still returns it. |
+| `missing` | Not in the cache. |
+
+Only a complete fetch of a resource makes it fresh again. When a resource which is already cached is completed with partial data — an item referenced by a list, for instance — the time of the older data is kept: a list which is loaded often does not keep its items from expiring.
+
+#### Users and logout
+
+A persistent cache survives logouts: with a single database name, the next user of the same browser would read the data cached for the previous one. **An application with a login must use one `databaseName` per user** (for instance a name built from the identifier of the user), and clear the cache when the user logs out:
+
+```javascript
+await cache.clearOnLogout();
+```
+
+`clearOnLogout()` removes every record of the namespace, closes the connection and deletes its database, so that nothing of the previous user stays in the browser. The manager stays usable: it opens its database again on the next operation.
+
+#### When IndexedDB cannot be used
+
+If `indexedDB` is unavailable (private browsing, storage disabled) or if the database refuses to open (full disk, another tab blocking it), the manager logs a single warning and keeps working with an in-memory cache: the resources are not persisted anymore, but no operation throws.
+
+#### When a resource cannot be saved
+
+The database may open and refuse a write, a full disk for instance. `set()` then logs a single warning and keeps the resource in memory for the page: `store.getData(id)` returns the data it downloaded instead of `null`, and does not download it again. A resource kept this way replaces the older copy which is still in the database, and `get`, `has`, `getStatus`, `delete` and `clear` see it. A later write which succeeds stores the resource in the database again and nothing stays in memory for it.
+
+#### Version change from another tab
+
+When another tab upgrades or deletes the database, this tab closes its connection so that the other tab is not blocked, and opens a new one on its next operation. If the database was upgraded to a version this tab does not know, it falls back to an in-memory cache, with a single warning.
 
 ### ServerPaginationOptions
 

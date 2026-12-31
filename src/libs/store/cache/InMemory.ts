@@ -1,6 +1,9 @@
 import { isUrlOrRelativePath } from '../../helpers.ts';
 import type { Resource } from '../shared/types.ts';
-import type { CacheManagerInterface } from './CacheManager.ts';
+import type {
+  CacheEntryStatus,
+  CacheManagerInterface,
+} from './CacheManager.ts';
 
 /**
  * A centralized cache manager for JSON-LD resources.
@@ -116,6 +119,16 @@ export class InMemoryCacheManager implements CacheManagerInterface {
     if (this.resourceCache.has(urlOrId)) return true;
     const id = this.urlToIdMap.get(urlOrId);
     return id ? this.resourceCache.has(id) : false;
+  }
+
+  /**
+   * Freshness of the entry cached for an @id or the original fetch URL.
+   * An in-memory cache never expires: an entry is either fresh or missing.
+   *
+   * @param ref - The @id or URL to check for.
+   */
+  async getStatus(ref: string): Promise<CacheEntryStatus> {
+    return (await this.has(ref)) ? 'fresh' : 'missing';
   }
 
   /**
