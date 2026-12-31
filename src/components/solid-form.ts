@@ -1,5 +1,9 @@
 import { Sib } from '../libs/Sib.ts';
-import { setDeepProperty, transformArrayToContainer } from '../libs/helpers.ts';
+import {
+  doesResourceContainList,
+  setDeepProperty,
+  transformArrayToContainer,
+} from '../libs/helpers.ts';
 import { StoreService } from '../libs/store/storeService.ts';
 
 import type { WidgetInterface } from '../mixins/interfaces.ts';
@@ -13,6 +17,26 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { trackRenderAsync } from '../logger.ts';
 
 const store = StoreService.getInstance();
+
+/** Parse the value of a list item if it refers to a resource, keep it else */
+function parseReference(item: unknown) {
+  if (typeof item !== 'string') return item;
+  try {
+    const parsed = JSON.parse(item);
+    if (parsed?.['@id']) return parsed;
+  } catch {}
+  return item;
+}
+
+/** True if the stored value of a list is a container, not the list itself */
+async function isStoredContainer(
+  object: Record<string, any>,
+): Promise<boolean> {
+  if (!object?.['@id']) return false;
+  if (doesResourceContainList(object)) return true;
+  if ([object['@type']].flat().includes('ldp:Container')) return true;
+  return !!(await store.get(object['@id']))?.isContainer?.();
+}
 export const SolidForm = {
   name: 'solid-form',
   use: [WidgetMixin, StoreMixin, NextMixin, ValidationMixin],
@@ -64,9 +88,14 @@ export const SolidForm = {
       const name = (widget.component || widget).name;
       if (name == null) continue;
       let value = widget.component ? widget.component.getValue() : widget.value;
-      try {
-        value = JSON.parse(value);
-      } catch {}
+      if (widget.component?.multiple && Array.isArray(value)) {
+        // always a list, whatever its length. Items not chosen yet are ignored
+        value = value.filter(item => item !== '').map(parseReference);
+      } else {
+        try {
+          value = JSON.parse(value);
+        } catch {}
+      }
       setDeepProperty(values, name.split('.'), value);
     }
     // add @id if edition
@@ -90,19 +119,28 @@ export const SolidForm = {
         // add @id for nested resources
         const object = await this.resource.getList(predicate);
 
+        // A list is only turned into a container if it is stored in one
+        const isList = Array.isArray(value[predicate]);
+        const isContainer = isList && (await isStoredContainer(object));
+
         // Nested containers
-        if (object?.['@id'] && !value[predicate]['@id'])
+        if (
+          (!isList || isContainer) &&
+          object?.['@id'] &&
+          !value[predicate]['@id']
+        )
           value[predicate]['@id'] = object['@id'];
 
         //FIXME: Edge case of array support, ugly management
+        // a stored list of one item is compacted to this item
         if (
-          object &&
-          !object['@id'] &&
-          Array.isArray(object) &&
+          isList &&
+          !isContainer &&
           value[predicate].length === 0 &&
-          object.length > 0
+          object !== ''
         ) {
-          value[predicate] = object;
+          const stored = [object].flat();
+          if (stored.length > 0) value[predicate] = stored;
         }
       }
     }
