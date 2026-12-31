@@ -180,7 +180,7 @@ describe('DspCatalogDisplay', () => {
     // cy.get('.loading-indicator').should('contain', '⏳ Loading...');
   });
 
-  it.skip('fetches catalogs from multiple providers', () => {
+  it('fetches catalogs from multiple providers', () => {
     // Wait for datasets to be displayed
     cy.get('.federated-datasets-list', { timeout: 10000 }).should('exist');
 
@@ -190,7 +190,7 @@ describe('DspCatalogDisplay', () => {
     cy.get('.federated-header p').should('contain', '3/3 providers');
   });
 
-  it.skip('displays provider statistics correctly', () => {
+  it('displays provider statistics correctly', () => {
     // Wait for the stats to be populated
     cy.get('.provider-stats', { timeout: 10000 }).should('exist');
 
@@ -229,20 +229,46 @@ describe('DspCatalogDisplay', () => {
       });
   });
 
-  it.skip('displays federated datasets with provider information', () => {
+  it('displays federated datasets with provider information', () => {
     // Wait for datasets to be displayed
     cy.get('.federated-datasets-list', { timeout: 10000 }).should('exist');
 
     // Check that datasets are displayed
     cy.get('.federated-datasets-list').should('exist');
+    cy.get('.federated-dataset-item').should('have.length', 3);
 
     // Verify datasets contain expected content
     cy.get('.federated-datasets-list').should('contain', 'dataset-a1');
     cy.get('.federated-datasets-list').should('contain', 'dataset-a2');
     cy.get('.federated-datasets-list').should('contain', 'dataset-b1');
+
+    cy.get('.federated-dataset-item[data-dataset-id="dataset-a1"]')
+      .should(
+        'have.attr',
+        'data-provider',
+        'https://provider-a.example.com/management',
+      )
+      .find('.provider-badge')
+      .should('contain', 'Provider A');
+    cy.get('.federated-dataset-item[data-dataset-id="dataset-a2"]')
+      .should(
+        'have.attr',
+        'data-provider',
+        'https://provider-a.example.com/management',
+      )
+      .find('.provider-badge')
+      .should('contain', 'Provider A');
+    cy.get('.federated-dataset-item[data-dataset-id="dataset-b1"]')
+      .should(
+        'have.attr',
+        'data-provider',
+        'https://provider-b.example.com/management',
+      )
+      .find('.provider-badge')
+      .should('contain', 'Provider B');
   });
 
-  it.skip('filters datasets by provider selection', () => {
+  it('filters datasets by provider selection', () => {
     // Wait for datasets to be displayed
     cy.get('.federated-datasets-list', { timeout: 10000 }).should('exist');
 
@@ -276,7 +302,7 @@ describe('DspCatalogDisplay', () => {
     cy.get('.federated-datasets-list').should('contain', 'dataset-a2');
   });
 
-  it.skip('tests search functionality', () => {
+  it('tests search functionality', () => {
     // Wait for datasets to be displayed
     cy.get('.federated-datasets-list', { timeout: 10000 }).should('exist');
 
@@ -288,33 +314,26 @@ describe('DspCatalogDisplay', () => {
     // Search for exact dataset ID "dataset-a1"
     cy.get('.search-input').clear().type('dataset-a1');
 
-    // Give time for the search to trigger
-    cy.wait(1000);
+    cy.get('.federated-dataset-item').should('have.length', 1);
+    cy.get('.federated-datasets-list').should('contain', 'dataset-a1');
+    cy.get('.federated-datasets-list').should('not.contain', 'dataset-a2');
+    cy.get('.federated-datasets-list').should('not.contain', 'dataset-b1');
 
-    // Check if filtering worked - should only show dataset-a1
-    cy.get('.federated-datasets-list').then($list => {
-      const text = $list.text();
-      cy.log('Filtered content:', text);
+    cy.get('.search-input').clear().type('supply-chain');
+    cy.get('.federated-dataset-item').should('have.length', 1);
+    cy.get('.federated-datasets-list').should('contain', 'dataset-b1');
 
-      // If search filtering works, should contain dataset-a1 but not the others
-      if (
-        text.includes('dataset-a1') &&
-        !text.includes('dataset-a2') &&
-        !text.includes('dataset-b1')
-      ) {
-        cy.log('✅ Search filtering is working correctly');
-      } else {
-        cy.log(
-          '❌ Search filtering is not working - all datasets still visible',
-        );
-      }
-    });
+    cy.get('.search-input').clear().type('Provider A');
+    cy.get('.federated-dataset-item').should('have.length', 2);
+    cy.get('.federated-datasets-list').should('contain', 'dataset-a1');
+    cy.get('.federated-datasets-list').should('contain', 'dataset-a2');
+    cy.get('.federated-datasets-list').should('not.contain', 'dataset-b1');
 
     // Clear search
     cy.get('.search-input').clear();
-    cy.wait(500);
 
     // Should show all datasets again
+    cy.get('.federated-dataset-item').should('have.length', 3);
     cy.get('.federated-datasets-list').should('contain', 'dataset-a1');
     cy.get('.federated-datasets-list').should('contain', 'dataset-a2');
     cy.get('.federated-datasets-list').should('contain', 'dataset-b1');
@@ -455,7 +474,7 @@ describe('DspCatalogDisplay', () => {
     });
   });
 
-  it.skip('displays correct dataset metadata', () => {
+  it('displays correct dataset metadata', () => {
     // Wait for datasets to be displayed
     cy.get('.federated-datasets-list', { timeout: 10000 }).should('exist');
 
@@ -463,5 +482,49 @@ describe('DspCatalogDisplay', () => {
     cy.get('.federated-datasets-list').should('contain', 'dataset-a1');
     cy.get('.federated-datasets-list').should('contain', 'dataset-a2');
     cy.get('.federated-datasets-list').should('contain', 'dataset-b1');
+
+    cy.get('.federated-dataset-item[data-dataset-id="dataset-a1"]').within(
+      () => {
+        cy.get('.dataset-title').should('contain', 'Financial Data A1');
+        cy.get('.dataset-description').should(
+          'contain',
+          'High-quality financial dataset from Provider A',
+        );
+        cy.get('.dataset-id').should('contain', 'ID: dataset-a1');
+        cy.get('.dataset-keywords').should(
+          'contain',
+          'Keywords: finance, banking, data',
+        );
+        cy.get('.dataset-policies').should('contain', 'Policies: 1');
+      },
+    );
+
+    cy.get('.federated-dataset-item[data-dataset-id="dataset-a2"]').within(
+      () => {
+        cy.get('.dataset-title').should('contain', 'Market Analytics A2');
+        cy.get('.dataset-description').should(
+          'contain',
+          'Real-time market analytics from Provider A',
+        );
+        cy.get('.dataset-keywords').should(
+          'contain',
+          'Keywords: market, analytics, real-time',
+        );
+      },
+    );
+
+    cy.get('.federated-dataset-item[data-dataset-id="dataset-b1"]').within(
+      () => {
+        cy.get('.dataset-title').should('contain', 'Supply Chain Data B1');
+        cy.get('.dataset-description').should(
+          'contain',
+          'Comprehensive supply chain tracking data',
+        );
+        cy.get('.dataset-keywords').should(
+          'contain',
+          'Keywords: supply-chain, logistics, tracking',
+        );
+      },
+    );
   });
 });
