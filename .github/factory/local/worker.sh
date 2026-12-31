@@ -19,7 +19,11 @@ case "${1:-}" in
   --try) try=${2:?Give an issue number} ;;
   *) sed -n '2,5p' "$0"; exit 2 ;;
 esac
-podman exec factory-llm curl -fsS -m 5 localhost:8080/health > /dev/null 2>&1 || { echo "Start the model first: model.sh start" >&2; exit 1; }
+model_ready() {
+  podman exec factory-llm curl -fsS -m 5 localhost:8080/health > /dev/null 2>&1 ||
+    { echo "The model is not running. Start it with model.sh start" >&2; exit 1; }
+}
+model_ready
 # A computer that runs out of memory can freeze, so leave some free.
 need=6
 free=$(awk '/MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)
@@ -83,6 +87,7 @@ if [ -n "$try" ]; then
 fi
 
 while :; do
+  model_ready # before an issue is taken, not after
   choice=$(PROVIDER=local/ GITHUB_REPOSITORY=$GH_REPO node "$FACTORY_DIR/pick.mjs")
   issue=$(jq -r '.issue // empty' <<< "$choice")
   [ -n "$issue" ] || { echo "Finished: $(jq -r .reason <<< "$choice")"; exit 0; }

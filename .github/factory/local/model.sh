@@ -17,11 +17,12 @@ free=$(awk '/MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)
 # An internal network has no route to the internet or to this computer's network.
 podman network exists "$NET" || podman network create --internal "$NET" > /dev/null
 podman rm -f -t 5 "$NAME" > /dev/null 2>&1 || true
+# --cache-ram: by default the server keeps up to 8 GB of old conversations in memory.
 podman run -d --name "$NAME" --network "$NET" --device nvidia.com/gpu=all \
   --security-opt label=disable --cap-drop all --security-opt no-new-privileges --memory 8g --memory-swap 8g \
   -v "$(dirname "$file"):/models:ro" "${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda}" \
   --model "/models/$(basename "$file")" --alias qwen4-35b-a3b --host 0.0.0.0 --port 8080 \
-  --ctx-size "${CTX:-65536}" --parallel 1 --n-gpu-layers 99 --moe-cache-fit \
+  --ctx-size "${CTX:-65536}" --parallel 1 --cache-ram 1024 --n-gpu-layers 99 --moe-cache-fit \
   --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
   --jinja --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 > /dev/null
 for _ in $(seq 100); do
