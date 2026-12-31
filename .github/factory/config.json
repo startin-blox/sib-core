@@ -10,7 +10,8 @@
   "models": {
     "cheap": "openrouter/deepseek/deepseek-v4.1-flash-1214",
     "standard": "openrouter/minimax/minimax-m4",
-    "strong": "openrouter/anthropic/claude-sonnet-5.6"
+    "strong": "openrouter/anthropic/claude-sonnet-5.6",
+    "local": "local/qwen4-35b-a3b"
   },
   "monthlyBudgetUsd": 80,
   "limits": { "steps": 120, "costUsd": 3, "minutes": 40 },

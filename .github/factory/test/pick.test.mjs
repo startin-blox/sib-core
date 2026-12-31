@@ -81,3 +81,12 @@ test('refuses a model outside OpenRouter, whose cost nobody would limit', () =>
     run([issue(1, ['agent:go'])], { model: 'anthropic/claude' }).issue,
     null,
   ));
+test('the cloud and the local worker never take the same issue', () => {
+  const issues = [
+    issue(1, ['agent:go', 'tier:local']),
+    issue(2, ['agent:go', 'tier:cheap']),
+  ];
+  assert.equal(run(issues).issue, 2);
+  const local = run(issues, { provider: 'local/' });
+  assert.deepEqual([local.issue, local.model], [1, config.models.local]);
+});

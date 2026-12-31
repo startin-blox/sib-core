@@ -50,6 +50,26 @@ A run that stops before it finishes, at any limit, opens no PR: the issue gets `
 
 Each PR and issue comment gives the model, the steps and the cost OpenCode reports. Compare models on cost per merged PR, not on price per token.
 
+## Running agents on your own GPU
+
+Issues labelled `agent:go` and `tier:local` are left alone by the cloud. A worker on your computer takes them and opens the same draft PRs, at no cost per run. It needs Linux, `podman` with NVIDIA support, `node`, `jq`, a logged-in `gh`, and a 16 GB GPU.
+
+```sh
+cd .github/factory/local
+MODEL_FILE=/path/to/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf ./model.sh start
+./worker.sh --try 1   # one issue of any tier, changes nothing on GitHub
+./worker.sh           # every ready tier:local issue, then stops
+./model.sh stop       # frees the GPU
+```
+
+- The model comes from [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), folder `UD-IQ2_S`, both files.
+- Both scripts refuse to start when too little memory is available: 10 GB for the model, then 6 GB for the worker.
+- If the GPU runs out of memory, close other programs or lower `CTX`. For another model, change `local/provider.json` and `models.local` in `config.json`.
+- The agent runs in a container without your GitHub login and without your files. It reaches the model and the few CDNs that the specs load (`local/allowed-hosts.json`), and nothing else: not the rest of the internet, nor your computer or your local network. Your login is used after it ends, to push the branch and open the PR.
+- The draft PRs are opened in your name, so on a protected branch somebody else has to approve them.
+- Runs are kept in `~/.local/state/sib-factory`. Delete old ones when you like.
+- Do not register your computer as a GitHub runner instead. GitHub [advises against it](https://docs.github.com/en/actions/reference/security/secure-use) for public repositories: a stranger's PR could run code on it.
+
 ## Risks to know
 
 - The agent can run commands and has internet access through them, and the OpenRouter key is in its environment. A malicious instruction could leak the key, so keep its credit limit low and read an issue before you label it.
