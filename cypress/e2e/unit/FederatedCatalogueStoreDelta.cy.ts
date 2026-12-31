@@ -1531,6 +1531,75 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
       });
     });
 
+    it('adds the other items when one item cannot be fetched', () => {
+      const { store: newStore, metadataManager } = newStoreWithCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            cachedItem('urn:uuid:a', 'A Service'),
+            cachedItem('urn:uuid:gone', 'Deleted Service'),
+          ],
+          permissions: ['view'],
+        },
+        [
+          cachedMetadata('hash-a', 'urn:uuid:a'),
+          cachedMetadata('hash-gone', 'urn:uuid:gone'),
+        ],
+      );
+
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: {
+          items: [
+            listingItem('hash-a'),
+            listingItem('hash-broken'),
+            listingItem('hash-new'),
+          ],
+        },
+      });
+
+      let isBroken = true;
+      cy.intercept('GET', fc('/self-descriptions/hash-broken'), req => {
+        if (isBroken) {
+          req.reply({ statusCode: 500, body: { error: 'Server error' } });
+        } else {
+          req.reply({
+            statusCode: 200,
+            body: selfDescription('urn:uuid:broken', 'Repaired Service'),
+          });
+        }
+      });
+
+      cy.intercept('GET', fc('/self-descriptions/hash-new'), {
+        statusCode: 200,
+        body: selfDescription('urn:uuid:new', 'New Service'),
+      });
+
+      cy.wrap(null).then(async () => {
+        // The new item is added, and the deletion waits
+        const result = await newStore.getData({ targetType: 'tems:Service' });
+        const expected = ['A Service', 'Deleted Service', 'New Service'];
+        expect(names(result)).to.have.members(expected);
+        expect(names(metadataManager.getResource())).to.have.members(expected);
+        expect([...metadataManager.getKnownHashes()]).to.have.members([
+          'hash-a',
+          'hash-gone',
+          'hash-new',
+        ]);
+
+        isBroken = false;
+        const nextResult = await newStore.getData({
+          targetType: 'tems:Service',
+        });
+        expect(names(nextResult)).to.have.members([
+          'A Service',
+          'New Service',
+          'Repaired Service',
+        ]);
+      });
+    });
+
     it('still returns the data when saving in the localStorage fails', () => {
       const { store: newStore } = newStoreWithCache(
         {

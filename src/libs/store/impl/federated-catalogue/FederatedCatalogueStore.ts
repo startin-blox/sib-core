@@ -615,18 +615,24 @@ export class FederatedCatalogueStore implements IStore<any> {
             },
           });
         } catch (error) {
-          // A new or changed item that cannot be read may be the new version of
-          // an item that looks deleted: nothing is removed nor saved here, the
-          // cache is left untouched and the next update tries again.
           console.error(
             `[FederatedCatalogueStore] Error fetching hash ${hash}:`,
             error,
           );
-          console.warn(
-            '[FederatedCatalogueStore] Delta update incomplete, keeping the cached items',
-          );
+        }
+      }
+
+      // A new or changed item that cannot be read may be the new version of an
+      // item that looks deleted: no deletion is applied in this update, the
+      // next one tries again. The items that were read are still added.
+      if (fetched.length < toFetch.length) {
+        console.warn(
+          '[FederatedCatalogueStore] Delta update incomplete, no item is removed',
+        );
+        if (fetched.length === 0) {
           return this.buildOutputContainer(resource, targetType);
         }
+        deletedHashes.length = 0;
       }
 
       // @id of the items the server still lists, and of the cached versions
