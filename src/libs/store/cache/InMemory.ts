@@ -147,26 +147,18 @@ export class InMemoryCacheManager implements CacheManagerInterface {
    */
   // biome-ignore lint/suspicious/useAwait: necessary for interface compatibility
   async delete(idOrUrl: string): Promise<boolean> {
-    if (this.resourceCache.has(idOrUrl)) {
-      this.resourceCache.delete(idOrUrl);
+    const id = this.resourceCache.has(idOrUrl)
+      ? idOrUrl
+      : this.urlToIdMap.get(idOrUrl);
+    if (!id || !this.resourceCache.has(id)) return false;
 
-      for (const [url, id] of this.urlToIdMap.entries()) {
-        if (id === idOrUrl) {
-          this.urlToIdMap.delete(url);
-          break;
-        }
+    this.resourceCache.delete(id);
+    for (const [url, mappedId] of this.urlToIdMap.entries()) {
+      if (mappedId === id) {
+        this.urlToIdMap.delete(url);
       }
-
-      return true;
     }
 
-    const id = this.urlToIdMap.get(idOrUrl);
-    if (id && this.resourceCache.has(id)) {
-      this.resourceCache.delete(id);
-      this.urlToIdMap.delete(idOrUrl);
-      return true;
-    }
-
-    return false;
+    return true;
   }
 }
