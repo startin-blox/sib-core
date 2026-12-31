@@ -1,0 +1,135 @@
+name: Factory
+# Takes the oldest ready issue labelled agent:go, lets an agent work on it, and opens a draft PR.
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number (empty takes the next one in the queue)
+      model:
+        description: Model for this run only, e.g. openrouter/z-ai/glm-5.4
+permissions: {}
+concurrency:
+  group: factory # one agent at a time; a replaced pending run loses nothing, the queue is the label
+  cancel-in-progress: false
+env:
+  BASE: ${{ vars.FACTORY_BASE_BRANCH || 'beta' }}
+jobs:
+  pick:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent:go'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, issues: write, pull-requests: read }
+    outputs:
+      issue: ${{ steps.pick.outputs.issue }}
+      model: ${{ steps.pick.outputs.model }}
+      max_cost: ${{ steps.budget.outputs.max_cost }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - id: budget
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PAUSED: ${{ vars.FACTORY_PAUSED }}
+          MONTHLY_BUDGET_USD: ${{ vars.FACTORY_MONTHLY_BUDGET_USD }}
+          MAX_COST_USD: ${{ vars.FACTORY_MAX_COST_USD }}
+        run: |
+          budget=$(node .github/factory/budget.mjs)
+          echo "$budget" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"ok=\(.ok)\nmax_cost=\(.maxCost // "")"' <<<"$budget" >> "$GITHUB_OUTPUT"
+          jq -e .ok <<<"$budget" > /dev/null || echo "::warning::Not started: $(jq -r .reason <<<"$budget")"
+      - id: pick
+        if: steps.budget.outputs.ok == 'true'
+        env:
+          ONLY_ISSUE: ${{ inputs.issue }}
+          FORCED_MODEL: ${{ inputs.model }}
+          MODEL_CHEAP: ${{ vars.FACTORY_MODEL_CHEAP }}
+          MODEL_STANDARD: ${{ vars.FACTORY_MODEL_STANDARD }}
+          MODEL_STRONG: ${{ vars.FACTORY_MODEL_STRONG }}
+        run: |
+          choice=$(node .github/factory/pick.mjs)
+          echo "$choice" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"issue=\(.issue // "")\nmodel=\(.model // "")"' <<<"$choice" >> "$GITHUB_OUTPUT"
+      - if: steps.pick.outputs.issue
+        env: { ISSUE: '${{ steps.pick.outputs.issue }}' }
+        run: |
+          gh issue view "$ISSUE" --json number,title,body > issue.json
+          gh issue edit "$ISSUE" --remove-label agent:go,agent:failed --add-label agent:working
+      - if: steps.pick.outputs.issue
+        uses: actions/upload-artifact@v7
+        with: { name: issue, path: issue.json, retention-days: 7 }
+
+  agent:
+    needs: pick
+    if: needs.pick.outputs.issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: read } # the agent cannot write to GitHub
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: factory, sparse-checkout: .github/factory, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { path: work, ref: '${{ env.BASE }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ hashFiles('work/package-lock.json') }}
+      - run: npm ci
+        working-directory: work
+      - run: npm install -g opencode-ai@1.19.6
+      - uses: actions/download-artifact@v8
+        with: { name: issue }
+      - env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MODEL: ${{ needs.pick.outputs.model }}
+          MAX_COST_USD: ${{ needs.pick.outputs.max_cost }}
+          WORK: ${{ github.workspace }}/work
+          OUT: ${{ github.workspace }}/out
+          ISSUE_FILE: ${{ github.workspace }}/issue.json
+        run: |
+          [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::The OPENROUTER_API_KEY secret is missing"; exit 1; }
+          factory/.github/factory/run-agent.sh
+      # Public repository: the full transcript (events.jsonl, agent.log) is deliberately not uploaded.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: result
+          retention-days: 7
+          path: |
+            out/result.json
+            out/summary.md
+            out/work.bundle
+
+  publish:
+    needs: [pick, agent]
+    if: always() && needs.pick.outputs.issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write, issues: write, pull-requests: write, actions: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ needs.pick.outputs.issue }}
+      WORK: ${{ github.workspace }}/work
+      OUT: ${{ github.workspace }}/out
+      FACTORY_DIR: ${{ github.workspace }}/factory/.github/factory
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: factory, sparse-checkout: .github/factory, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { path: work, ref: '${{ env.BASE }}', fetch-depth: 0 }
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: { name: result, path: out }
+      - run: factory/.github/factory/publish.sh
+      - name: Start the next issue
+        if: always()
+        run: gh workflow run factory.yml --ref "${{ github.event.repository.default_branch }}"
