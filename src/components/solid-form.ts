@@ -173,12 +173,15 @@ export const SolidForm = {
   },
   async submitForm(): Promise<void> {
     let id: string;
+    const submitted = JSON.stringify(this.value);
     try {
       id = (await this.save()) || this.getFormValue()['@id'];
     } catch (_e) {
       return;
     }
-    this.reset();
+    // with autosave, do not revert what the user changed during the save
+    if (!this.isSavingAutomatically || submitted === JSON.stringify(this.value))
+      this.reset();
     this.goToNext({ '@id': id });
   },
   async onInput(): Promise<void> {
