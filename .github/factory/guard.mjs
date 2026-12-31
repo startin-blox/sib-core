@@ -12,6 +12,8 @@ const max = {
   cost: Number(process.env.MAX_COST_USD || limits.costUsd),
   minutes: Number(process.env.MAX_MINUTES || limits.minutes),
 };
+// Models that cost nothing: OpenRouter's free ones, and those on our own GPU.
+const free = /:free$|^local\//.test(process.env.MODEL ?? '');
 const [file, command, ...args] = process.argv.slice(2);
 const events = createWriteStream(file);
 // Its own process group, so that stopping it also stops the commands it started.
@@ -55,7 +57,7 @@ createInterface({ input: child.stdout }).on('line', line => {
   steps += 1;
   cost += event.part?.cost ?? 0;
   if (steps >= max.steps) stop(`${steps} steps reached`);
-  else if (steps >= 5 && cost === 0 && !process.env.MODEL?.endsWith(':free'))
+  else if (steps >= 5 && cost === 0 && !free)
     stop('the cost of this model is unknown');
   else if (cost >= max.cost) stop(`cost of $${cost.toFixed(2)} reached`);
 });
