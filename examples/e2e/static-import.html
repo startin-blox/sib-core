@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SIB test: static import</title>
+    <script type="module">
+      import { Sib, StoreService } from '../../dist/index.js';
+      // Read the bindings immediately, as any application does.
+      window.imported = { Sib, StoreService };
+    </script>
+  </head>
+  <body></body>
+</html>
