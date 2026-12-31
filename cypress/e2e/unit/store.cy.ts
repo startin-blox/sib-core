@@ -994,3 +994,70 @@ describe('LdpStore with a persistent cache', () => {
     });
   });
 });
+
+describe('LdpStore with an expiring persistent cache', () => {
+  const context = {
+    '@vocab': 'https://cdn.startinblox.com/owl#',
+    ldp: 'http://www.w3.org/ns/ldp#',
+  };
+  const databaseName = 'LdpStoreExpiryDB';
+  const newStore = (maxAge?: number) =>
+    new LdpStore({
+      cacheManager: new IndexedDBCacheManager({ databaseName, maxAge }),
+    });
+
+  beforeEach(async () => {
+    await new IndexedDBCacheManager({ databaseName }).clearOnLogout();
+  });
+
+  it('tells a fresh, a stale and a missing resource apart', () => {
+    const id = '/examples/data/persistent/expiry.jsonld';
+    cy.intercept('GET', `**${id}`, {
+      body: { '@context': context, '@id': id, username: 'admin' },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('resource');
+
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      expect(await store.getCacheStatus(id)).to.equal('missing');
+
+      await store.getData(id, context);
+      expect(await store.getCacheStatus(id)).to.equal('fresh');
+
+      // The same database, read with a maximum age of zero: what was saved
+      // before is expired
+      await new Promise(resolve => setTimeout(resolve, 5));
+      expect(await newStore(0).getCacheStatus(id)).to.equal('stale');
+    });
+
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('fetches a stale resource again instead of serving it', () => {
+    const id = '/examples/data/persistent/stale.jsonld';
+    let body: object = { username: 'admin', email: 'a@b.c' };
+    cy.intercept('GET', `**${id}`, req => {
+      req.reply({
+        body: { '@context': context, '@id': id, ...body },
+        headers: { 'content-type': 'application/ld+json' },
+      });
+    }).as('resource');
+
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      const first: any = await store.getData(id, context);
+      expect(await first.email).to.equal('a@b.c');
+
+      // The email is gone from the server, and the cached resource expired
+      body = { username: 'admin' };
+      await new Promise(resolve => setTimeout(resolve, 5));
+
+      const second: any = await newStore(0).getData(id, context);
+      expect(await second.username).to.equal('admin');
+      // The expired resource must not be merged into the fetched one
+      expect(await second.email).to.be.undefined;
+    });
+
+    cy.get('@resource.all').should('have.length', 2);
+  });
+});

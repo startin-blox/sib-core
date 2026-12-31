@@ -15,7 +15,10 @@ import {
   mergeContexts,
   normalizeContext,
 } from '../../../helpers.ts';
-import type { CacheManagerInterface } from '../../cache/CacheManager.ts';
+import type {
+  CacheEntryStatus,
+  CacheManagerInterface,
+} from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
@@ -264,13 +267,17 @@ export class LdpStore implements IStore<Resource> {
     });
     document.addEventListener('resourceReady', onReady);
     try {
-      if (
-        localData == null &&
-        (await this.cache.has(key)) &&
-        !this.loadingList.has(key)
-      ) {
-        const resource = await this.get(key);
-        if (resource?.isFullResource?.() && !forceFetch) return await resource; // if resource is not complete, re-fetch it
+      if (localData == null && !this.loadingList.has(key)) {
+        const status = await this.getCacheStatus(key);
+        if (status === 'stale') {
+          // Expired: fetch it again, and do not merge its content into the
+          // fetched resource, which would keep properties removed meanwhile.
+          await this.cache.delete(key);
+        } else if (status === 'fresh') {
+          const resource = await this.get(key);
+          if (resource?.isFullResource?.() && !forceFetch)
+            return await resource; // if resource is not complete, re-fetch it
+        }
       }
     } catch (error) {
       // The cache is unusable: log the error and fetch the resource
@@ -736,6 +743,19 @@ export class LdpStore implements IStore<Resource> {
       }
     }
     return nestedProperties;
+  }
+
+  /**
+   * Freshness of the resource cached for an id: 'fresh', 'stale' or 'missing'.
+   * A stale resource is still in the cache, but it is older than the maximum
+   * age of the cache manager: `getData` fetches it again instead of serving it.
+   *
+   * @param id - id of the resource
+   */
+  async getCacheStatus(id: string): Promise<CacheEntryStatus> {
+    if (!this.cache.getStatus)
+      return (await this.cache.has(id)) ? 'fresh' : 'missing';
+    return this.cache.getStatus(id);
   }
 
   /**

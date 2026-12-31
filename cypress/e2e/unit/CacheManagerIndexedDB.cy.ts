@@ -1,5 +1,82 @@
 import { IndexedDBCacheManager } from '../../../src/libs/store/cache/IndexedDb.ts';
 
+type StoredRecord = { id: string; resource?: object; savedAt?: number };
+
+/** Reads a record of the `resources` store, without going through the manager. */
+const readRecord = (databaseName: string, id: string) =>
+  new Promise<StoredRecord>((resolve, reject) => {
+    const request = indexedDB.open(databaseName);
+    request.onsuccess = () => {
+      const db = request.result;
+      const get = db
+        .transaction('resources', 'readonly')
+        .objectStore('resources')
+        .get(id);
+      get.onsuccess = () => {
+        db.close();
+        resolve(get.result);
+      };
+      get.onerror = () => {
+        db.close();
+        reject(get.error);
+      };
+    };
+    request.onerror = () => reject(request.error);
+  });
+
+/** Writes a record of the `resources` store, without going through the manager. */
+const writeRecord = (databaseName: string, record: StoredRecord) =>
+  new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(databaseName);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('resources', 'readwrite');
+      tx.objectStore('resources').put(record);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    };
+    request.onerror = () => reject(request.error);
+  });
+
+/** Runs `run` with the given `indexedDB`, and restores the real one after. */
+const withIndexedDB = async (
+  replacement: unknown,
+  run: () => Promise<void>,
+) => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  Object.defineProperty(globalThis, 'indexedDB', {
+    value: replacement,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    await run();
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'indexedDB', descriptor);
+    // The real `indexedDB` was inherited: drop the stub set on the global
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
+};
+
+/** Collects the warnings logged while the returned callback is not restored. */
+const captureWarnings = () => {
+  const warnings: any[][] = [];
+  const original = console.warn;
+  console.warn = (...args: any[]) => {
+    warnings.push(args);
+  };
+  const restore = () => {
+    console.warn = original;
+  };
+  return { warnings, restore };
+};
+
 describe('IndexedDBCacheManager', () => {
   let cache: IndexedDBCacheManager = new IndexedDBCacheManager();
 
@@ -165,5 +242,249 @@ describe('IndexedDBCacheManager', () => {
     expect(await cache.getById('urn:fresh')).to.deep.equal({
       '@id': 'urn:fresh',
     });
+  });
+
+  it('should use the default database and never expire without options', async () => {
+    const cache = new IndexedDBCacheManager();
+    await cache.set('/defaults', { '@id': 'urn:defaults' } as any);
+
+    // A manager given the default name reads the same content
+    const explicit = new IndexedDBCacheManager({
+      databaseName: 'CacheManagerDB',
+    });
+    expect(await explicit.getById('urn:defaults')).to.deep.equal({
+      '@id': 'urn:defaults',
+    });
+
+    // Even a month old, an entry of a cache without maximum age stays fresh
+    await writeRecord('CacheManagerDB', {
+      id: 'urn:defaults',
+      resource: { '@id': 'urn:defaults' },
+      savedAt: Date.now() - 30 * 24 * 60 * 60 * 1000,
+    });
+    expect(await explicit.getStatus('urn:defaults')).to.equal('fresh');
+
+    await explicit.clear();
+  });
+
+  it('should isolate the resources of each database name', async () => {
+    const alice = new IndexedDBCacheManager({
+      databaseName: 'namespace-alice',
+    });
+    const bob = new IndexedDBCacheManager({ databaseName: 'namespace-bob' });
+    await alice.clear();
+    await bob.clear();
+
+    await alice.set('/private', {
+      '@id': 'urn:private',
+      name: 'Alice',
+    } as any);
+
+    expect(await alice.get('/private')).to.deep.equal({
+      '@id': 'urn:private',
+      name: 'Alice',
+    });
+    // The next user of the browser must not see the data of the previous one
+    expect(await bob.get('/private')).to.be.undefined;
+    expect(await bob.get('urn:private')).to.be.undefined;
+    expect(await bob.length()).to.equal(0);
+  });
+
+  it('should record when each resource was saved', async () => {
+    const cache = new IndexedDBCacheManager({ databaseName: 'saved-at-db' });
+    await cache.clear();
+
+    const before = Date.now();
+    await cache.set('/saved', { '@id': 'urn:saved' } as any);
+    const after = Date.now();
+
+    const record = await readRecord('saved-at-db', 'urn:saved');
+    expect(record.savedAt).to.be.a('number');
+    expect(record.savedAt).to.be.at.least(before);
+    expect(record.savedAt).to.be.at.most(after);
+  });
+
+  it('should tell fresh, stale and missing resources apart', async () => {
+    const name = 'status-db';
+    const cache = new IndexedDBCacheManager({
+      databaseName: name,
+      maxAge: 60000,
+    });
+    await cache.clear();
+
+    expect(await cache.getStatus('/missing')).to.equal('missing');
+
+    await cache.set('/resource', { '@id': 'urn:status' } as any);
+    expect(await cache.getStatus('/resource')).to.equal('fresh');
+    expect(await cache.getStatus('urn:status')).to.equal('fresh');
+
+    // A resource saved before the maximum age
+    const old = { '@id': 'urn:old' };
+    await writeRecord(name, {
+      id: 'urn:old',
+      resource: old,
+      savedAt: Date.now() - 120000,
+    });
+
+    expect(await cache.getStatus('urn:old')).to.equal('stale');
+    // A stale resource is still in the cache
+    expect(await cache.has('urn:old')).to.be.true;
+    expect(await cache.getById('urn:old')).to.deep.equal(old);
+  });
+
+  it('should clear the namespace on logout', async () => {
+    const name = 'logout-db';
+    const cache = new IndexedDBCacheManager({ databaseName: name });
+    await cache.clear();
+    await cache.set('/private', {
+      '@id': 'urn:private',
+      name: 'Alice',
+    } as any);
+    expect(await cache.length()).to.equal(1);
+
+    await cache.clearOnLogout();
+
+    // Nothing of the previous user stays in the browser
+    const databases = (await indexedDB.databases()).map(
+      database => database.name,
+    );
+    expect(databases).to.not.include(name);
+
+    expect(await cache.length()).to.equal(0);
+    expect(await cache.get('urn:private')).to.be.undefined;
+    expect(await cache.get('/private')).to.be.undefined;
+    expect(await cache.getStatus('urn:private')).to.equal('missing');
+
+    // The next user of the same namespace does not see the data either
+    const nextUser = new IndexedDBCacheManager({ databaseName: name });
+    expect(await nextUser.get('urn:private')).to.be.undefined;
+
+    // The manager stays usable
+    await cache.set('/after', { '@id': 'urn:after' } as any);
+    expect(await cache.getById('urn:after')).to.deep.equal({
+      '@id': 'urn:after',
+    });
+  });
+
+  it('should fall back to memory with one warning when IndexedDB is unavailable', async () => {
+    const { warnings, restore } = captureWarnings();
+    try {
+      await withIndexedDB(undefined, async () => {
+        const cache = new IndexedDBCacheManager({
+          databaseName: 'unavailable-db',
+        });
+
+        await cache.set('/a', { '@id': 'urn:a', name: 'A' } as any);
+        expect(await cache.get('/a')).to.deep.equal({
+          '@id': 'urn:a',
+          name: 'A',
+        });
+        expect(await cache.getById('urn:a')).to.deep.equal({
+          '@id': 'urn:a',
+          name: 'A',
+        });
+        expect(await cache.length()).to.equal(1);
+        expect(await cache.getStatus('/a')).to.equal('fresh');
+
+        await cache.clear();
+        expect(await cache.length()).to.equal(0);
+      });
+    } finally {
+      restore();
+    }
+
+    expect(warnings).to.have.length(1);
+  });
+
+  it('should fall back to memory with one warning when the database refuses to open', async () => {
+    // Private browsing or a full disk: `open` fails with an error event
+    const refusing = {
+      open: () => {
+        const request: any = {};
+        setTimeout(() => request.onerror?.(), 0);
+        return request;
+      },
+    };
+
+    const { warnings, restore } = captureWarnings();
+    try {
+      await withIndexedDB(refusing, async () => {
+        const cache = new IndexedDBCacheManager({
+          databaseName: 'refused-db',
+        });
+
+        await cache.set('/a', { '@id': 'urn:a' } as any);
+        expect(await cache.get('urn:a')).to.deep.equal({ '@id': 'urn:a' });
+        expect(await cache.getStatus('urn:a')).to.equal('fresh');
+      });
+    } finally {
+      restore();
+    }
+
+    expect(warnings).to.have.length(1);
+  });
+
+  it('should open the database again when another tab deleted it', async () => {
+    const name = 'deleted-db';
+    const cache = new IndexedDBCacheManager({ databaseName: name });
+    await cache.clear();
+    await cache.set('/a', { '@id': 'urn:a' } as any);
+    expect(await cache.get('urn:a')).to.deep.equal({ '@id': 'urn:a' });
+
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () =>
+        reject(new Error('the cache blocked the deletion'));
+    });
+
+    // The connection was closed by the version change: it must not throw
+    expect(await cache.get('urn:a')).to.be.undefined;
+    await cache.set('/b', { '@id': 'urn:b' } as any);
+    expect(await cache.getById('urn:b')).to.deep.equal({ '@id': 'urn:b' });
+  });
+
+  it('should fall back to memory when another tab made the database newer', async () => {
+    const name = 'newer-version-db';
+    const cache = new IndexedDBCacheManager({ databaseName: name });
+    await cache.clear();
+    await cache.set('/a', { '@id': 'urn:a' } as any);
+
+    const version = await new Promise<number>((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => {
+        const db = request.result;
+        const currentVersion = db.version;
+        db.close();
+        resolve(currentVersion);
+      };
+      request.onerror = () => reject(request.error);
+    });
+
+    // Another tab upgrades the database: this one must not block it
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(name, version + 1);
+      request.onupgradeneeded = () => undefined; // the stores are kept
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () =>
+        reject(new Error('the cache blocked the upgrade'));
+    });
+
+    const { warnings, restore } = captureWarnings();
+    try {
+      // This tab cannot open its version anymore: it keeps working in memory
+      expect(await cache.get('urn:a')).to.be.undefined;
+      await cache.set('/b', { '@id': 'urn:b' } as any);
+      expect(await cache.getById('urn:b')).to.deep.equal({ '@id': 'urn:b' });
+    } finally {
+      restore();
+    }
+
+    expect(warnings).to.have.length(1);
   });
 });
