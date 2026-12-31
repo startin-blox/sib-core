@@ -251,95 +251,113 @@ export class LdpStore implements IStore<Resource> {
     if (serverSearch) {
       key = appendServerSearchToIri(key, serverSearch);
     }
-    if (
-      localData == null &&
-      (await this.cache.has(key)) &&
-      !this.loadingList.has(key)
-    ) {
-      const resource = await this.get(key);
-      if (resource?.isFullResource?.() && !forceFetch) return await resource; // if resource is not complete, re-fetch it
+    try {
+      if (
+        localData == null &&
+        (await this.cache.has(key)) &&
+        !this.loadingList.has(key)
+      ) {
+        const resource = await this.get(key);
+        if (resource?.isFullResource?.() && !forceFetch) return await resource; // if resource is not complete, re-fetch it
+      }
+    } catch (error) {
+      // The cache is unusable: log the error and fetch the resource
+      console.error(id, error);
     }
     return new Promise(async resolve => {
-      document.addEventListener(
-        'resourceReady',
-        this.resolveResource(key, resolve),
-      );
+      try {
+        document.addEventListener(
+          'resourceReady',
+          this.resolveResource(key, resolve),
+        );
 
-      if (!bypassLoadingList) {
-        if (this.loadingList.has(key)) return;
-        this.loadingList.add(key);
-      }
-
-      // Generate proxy
-      let clientContext = await this.contextParser.parse(
-        getRawContext(context),
-      );
-
-      let resource: any = null;
-      if (this._isLocalId(id)) {
-        if (localData == null) localData = {};
-        localData['@id'] = id;
-        resource = localData;
-      } else
-        try {
-          resource =
-            localData ||
-            (await this.fetchData(
-              id,
-              clientContext,
-              parentId,
-              serverPagination,
-              serverSearch,
-              headers,
-            ));
-        } catch (error) {
-          console.error(id, error);
+        if (!bypassLoadingList) {
+          if (this.loadingList.has(key)) return;
+          this.loadingList.add(key);
         }
-      if (!resource) {
+
+        // Generate proxy
+        let clientContext = await this.contextParser.parse(
+          getRawContext(context),
+        );
+
+        let resource: any = null;
+        if (this._isLocalId(id)) {
+          if (localData == null) localData = {};
+          localData['@id'] = id;
+          resource = localData;
+        } else
+          try {
+            resource =
+              localData ||
+              (await this.fetchData(
+                id,
+                clientContext,
+                parentId,
+                serverPagination,
+                serverSearch,
+                headers,
+              ));
+          } catch (error) {
+            console.error(id, error);
+          }
+        if (!resource) {
+          this.loadingList.delete(key);
+          document.dispatchEvent(
+            new CustomEvent('resourceReady', {
+              detail: { id: key, resource: null, fetchedResource: null },
+            }),
+          );
+          return;
+        }
+
+        const rawCtx = resource['@context'] || base_context;
+        const normalizedRawContext: JSONLDContextParser.JsonLdContextNormalized =
+          await this.contextParser.parse(
+            Array.isArray(rawCtx) ? rawCtx : [rawCtx],
+          );
+
+        if (resource)
+          clientContext = normalizeContext(
+            mergeContexts(clientContext, normalizedRawContext),
+          );
+
+        const serverContext = await this.contextParser.parse([
+          resource['@context'] || base_context,
+        ]);
+
+        // Cache proxy
+        await this.cacheGraph(
+          resource,
+          clientContext,
+          serverContext,
+          parentId ? parentId : key,
+          serverPagination,
+          serverSearch,
+        );
+        this.loadingList.delete(key);
+        const finalResource = await this.get(key);
+        document.dispatchEvent(
+          new CustomEvent('resourceReady', {
+            detail: {
+              id: key,
+              resource: finalResource,
+              fetchedResource: resource,
+            },
+          }),
+        );
+      } catch (error) {
+        // Context parsing or caching failed: settle like a failed fetch does,
+        // so that the callers and the loading list never stay stuck
+        console.error(id, error);
         this.loadingList.delete(key);
         document.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: { id: key, resource: null, fetchedResource: null },
           }),
         );
-        return;
+        resolve(null);
       }
-
-      const rawCtx = resource['@context'] || base_context;
-      const normalizedRawContext: JSONLDContextParser.JsonLdContextNormalized =
-        await this.contextParser.parse(
-          Array.isArray(rawCtx) ? rawCtx : [rawCtx],
-        );
-
-      if (resource)
-        clientContext = normalizeContext(
-          mergeContexts(clientContext, normalizedRawContext),
-        );
-
-      const serverContext = await this.contextParser.parse([
-        resource['@context'] || base_context,
-      ]);
-
-      // Cache proxy
-      await this.cacheGraph(
-        resource,
-        clientContext,
-        serverContext,
-        parentId ? parentId : key,
-        serverPagination,
-        serverSearch,
-      );
-      this.loadingList.delete(key);
-      const finalResource = await this.get(key);
-      document.dispatchEvent(
-        new CustomEvent('resourceReady', {
-          detail: {
-            id: key,
-            resource: finalResource,
-            fetchedResource: resource,
-          },
-        }),
-      );
     });
   }
 
