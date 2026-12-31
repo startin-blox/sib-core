@@ -3,7 +3,7 @@ describe('solid-form-richeditor-spec', function () {
     cy.visit('/examples/e2e/solid-form-richeditor.html');
   });
 
-  it.skip('editor mixin format', () => {
+  it('editor mixin format', () => {
     // Check textarea and iframe id
     cy.wait(2000);
 
@@ -31,7 +31,7 @@ describe('solid-form-richeditor-spec', function () {
     );
     cy.get('#tinymce-editor1 solid-form-editor > div > div')
       .children()
-      .should('have.length', 4);
+      .should('have.length', 5);
     cy.get('#tinymce-editor1 solid-form-editor > div > div')
       .children()
       .eq(0)
@@ -99,7 +99,7 @@ describe('solid-form-richeditor-spec', function () {
       .should('contain', 'item 2');
   });
 
-  it.skip('should update toolbar state when cursor is on formatted text', () => {
+  it('should update toolbar state when cursor is on formatted text', () => {
     cy.wait(2000);
     cy.get('#tinymce-editor1 solid-form-editor > div > div')
       .children()
