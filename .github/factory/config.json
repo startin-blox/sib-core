@@ -1,0 +1,30 @@
+{
+  "labels": {
+    "go": "agent:go",
+    "working": "agent:working",
+    "review": "agent:review",
+    "failed": "agent:failed",
+    "human": "human"
+  },
+  "defaultTier": "cheap",
+  "models": {
+    "cheap": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+    "standard": "openrouter/minimax/minimax-m4",
+    "strong": "openrouter/anthropic/claude-sonnet-5.6"
+  },
+  "monthlyBudgetUsd": 80,
+  "limits": { "steps": 120, "costUsd": 3, "minutes": 40 },
+  "maxOpenPullRequests": 3,
+  "protectedPaths": [
+    ".github/",
+    ".gitlab-ci.yml",
+    ".gitlab/",
+    ".npmrc",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "opencode.json",
+    "opencode.jsonc",
+    ".opencode/",
+    ".claude/"
+  ]
+}
