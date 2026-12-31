@@ -1,6 +1,9 @@
-# Migrating from 2.0
+# Migrating from 2.0 to 3.0
 
-These are the intended breaking changes to the store API.
+Version 3.0 changes the store API in ways that break existing applications. This
+guide lists the intended changes, with what to do for each. Most applications
+only need the first three sections: the `store` export, and the `await` that
+reading from the store and from containers now needs.
 
 ## The `store` export was replaced
 
