@@ -1,0 +1,233 @@
+{
+  "log": [
+    {
+      "t": "703ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": false,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\" selected=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n "
+    },
+    {
+      "t": "741ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": false,
+      "outer": "<select data-holder=\"\" name=\"contact\">\n        <!--?lit$821797498$-->\n        <option value=\"\" selected=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n"
+    },
+    {
+      "t": "742ms",
+      "kind": "added",
+      "tag": "SOLID-FORM-DROPDOWN",
+      "index": null,
+      "inAutosave": false,
+      "outer": "<solid-form-dropdown data-holder=\"\" class=\"solid-form-dropdown\" multiple=\"\" name=\"skills\" range=\"/examples/data/list/skills/skills.jsonld\" data-src=\"/examples/d"
+    },
+    {
+      "t": "744ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": false,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\" selected=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n "
+    },
+    {
+      "t": "760ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": false,
+      "outer": "<select data-holder=\"\" name=\"skills\" multiple=\"\">\n        <!--?lit$821797498$-->\n        <!--?lit$821797498$-->\n        <!--?lit$821797498$-->\n      </select>"
+    },
+    {
+      "t": "2215ms",
+      "kind": "added",
+      "tag": "DIV",
+      "index": "skills0",
+      "inAutosave": true,
+      "outer": "<div data-index=\"skills0\">\n          <!--?lit$821797498$--><solid-form-dropdown data-holder=\"\" name=\"skills\" value=\"/examples/data/list/skills/skill-2.jsonld\" r"
+    },
+    {
+      "t": "2215ms",
+      "kind": "added",
+      "tag": "DIV",
+      "index": "skills1",
+      "inAutosave": true,
+      "outer": "<div data-index=\"skills1\">\n          <!--?lit$821797498$--><solid-form-dropdown data-holder=\"\" name=\"skills\" value=\"/examples/data/list/skills/skill-3.jsonld\" r"
+    },
+    {
+      "t": "2223ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n        \n    "
+    },
+    {
+      "t": "2223ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n        \n    "
+    },
+    {
+      "t": "4497ms",
+      "kind": "before-select",
+      "active": "INPUT#."
+    },
+    {
+      "t": "4521ms",
+      "kind": "focusout",
+      "tag": "INPUT"
+    },
+    {
+      "t": "4521ms",
+      "kind": "focusin",
+      "tag": "INPUT"
+    },
+    {
+      "t": "4639ms",
+      "kind": "after-type",
+      "count": 0
+    },
+    {
+      "t": "4642ms",
+      "kind": "focusout",
+      "tag": "INPUT"
+    },
+    {
+      "t": "4642ms",
+      "kind": "after-blur",
+      "count": 0
+    },
+    {
+      "t": "4650ms",
+      "kind": "patch-request",
+      "n": 1,
+      "delay": 0,
+      "url": "http://0.0.0.0:3000/examples/data/list/users/user-1.jsonld"
+    },
+    {
+      "t": "4865ms",
+      "kind": "focusin",
+      "tag": "BUTTON"
+    },
+    {
+      "t": "4866ms",
+      "kind": "focusout",
+      "tag": "BUTTON"
+    },
+    {
+      "t": "4867ms",
+      "kind": "removed",
+      "tag": "DIV",
+      "index": "skills0",
+      "outer": "<div data-index=\"skills0\">\n          <!--?lit$821797498$--><solid-form-dropdown data-holder=\"\" name=\"skills\" value=\"/examples/data/list/skills/skill-2.jsonld\" r"
+    },
+    {
+      "t": "4871ms",
+      "kind": "patch-request",
+      "n": 2,
+      "delay": 150,
+      "url": "http://0.0.0.0:3000/examples/data/list/users/user-1.jsonld"
+    },
+    {
+      "t": "4903ms",
+      "kind": "removed",
+      "tag": "SOLID-FORM-DROPDOWN",
+      "index": null,
+      "outer": "<solid-form-dropdown data-holder=\"\" name=\"skills\" value=\"/examples/data/list/skills/skill-3.jsonld\" range=\"/examples/data/list/skills/skills.jsonld\" data-src=\"/"
+    },
+    {
+      "t": "4903ms",
+      "kind": "added",
+      "tag": "SOLID-FORM-DROPDOWN",
+      "index": null,
+      "inAutosave": true,
+      "outer": "<solid-form-dropdown data-holder=\"\" name=\"skills\" value=\"/examples/data/list/skills/skill-3.jsonld\" range=\"/examples/data/list/skills/skills.jsonld\" data-src=\"/"
+    },
+    {
+      "t": "4905ms",
+      "kind": "added",
+      "tag": "SELECT",
+      "index": null,
+      "inAutosave": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n        \n    "
+    },
+    {
+      "t": "4917ms",
+      "kind": "after-remove-click",
+      "count": 2
+    },
+    {
+      "t": "4938ms",
+      "kind": "evt-mousedown",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "4938ms",
+      "kind": "evt-focus",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "4938ms",
+      "kind": "focusin",
+      "tag": "SELECT"
+    },
+    {
+      "t": "4939ms",
+      "kind": "evt-mouseup",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "4939ms",
+      "kind": "evt-click",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "4990ms",
+      "kind": "evt-mousedown",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "4990ms",
+      "kind": "evt-mouseup",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "4990ms",
+      "kind": "evt-click",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "5040ms",
+      "kind": "evt-change",
+      "attached": true,
+      "outer": "<select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n     "
+    },
+    {
+      "t": "5041ms",
+      "kind": "after-select",
+      "count": 2,
+      "active": "SELECT#."
+    },
+    {
+      "t": "5050ms",
+      "kind": "patch-request",
+      "n": 3,
+      "delay": 0,
+      "url": "http://0.0.0.0:3000/examples/data/list/users/user-1.jsonld"
+    }
+  ],
+  "count": 3,
+  "dom": "<solid-form id=\"form-autosave\" data-src=\"/examples/data/list/users/user-1.jsonld\" fields=\"username, skills\" multiple-skills=\"\" range-skills=\"/examples/data/list/skills/skills.jsonld\" autosave=\"\" partial=\"\"><!---->\n        <div data-id=\"error\"><!----></div>\n        <!--?lit$821797498$-->\n          <form>\n            <!--?lit$821797498$--><!---->\n        <solid-form-label-text name=\"username\" value=\"admin\" class=\"solid-form-label-text\"><!----><label for=\"_y1pisoskd5\"><!--?lit$821797498$-->username</label><!--?lit$821797498$-->\n      <input type=\"text\" data-holder=\"\" name=\"username\" id=\"_y1pisoskd5\" value=\"admin\">\n    <!--?--></solid-form-label-text><!----><!---->\n        <solid-multiple-form name=\"skills\" range=\"/examples/data/list/skills/skills.jsonld\" widget=\"solid-form-dropdown\" value=\"/examples/data/list/users/user-1-skills.jsonld\" class=\"solid-multiple-form\" auto-subscribe=\"/examples/data/list/users/user-1-skills.jsonld\" data-src=\"/examples/data/list/users/user-1-skills.jsonld\"><!---->\n      <!--?lit$821797498$--><!---->\n        \n      <!----><!---->\n        <div data-index=\"skills1\">\n          <!--?lit$821797498$--><solid-form-dropdown data-holder=\"\" name=\"skills\" value=\"/examples/data/list/skills/skill-3.jsonld\" range=\"/examples/data/list/skills/skills.jsonld\" data-src=\"/examples/data/list/skills/skills.jsonld\" class=\"solid-form-dropdown\"><!---->\n      <select data-holder=\"\" name=\"skills\">\n        <!--?lit$821797498$-->\n        <option value=\"\">\n          <!--?lit$821797498$-->-\n        </option>\n        \n        <!--?lit$821797498$--><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-1.jsonld&quot;}\">\n            <!--?lit$821797498$-->HTML\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-2.jsonld&quot;}\">\n            <!--?lit$821797498$-->CSS\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-3.jsonld&quot;}\" selected=\"\">\n            <!--?lit$821797498$-->Javascript\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-4.jsonld&quot;}\">\n            <!--?lit$821797498$-->DevOps\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-5.jsonld&quot;}\">\n            <!--?lit$821797498$-->PHP\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-6.jsonld&quot;}\">\n            <!--?lit$821797498$-->Git\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-7.jsonld&quot;}\">\n            <!--?lit$821797498$-->Python\n          </option>\n        <!----><!---->\n          <option value=\"{&quot;@id&quot;: &quot;/examples/data/list/skills/skill-8.jsonld&quot;}\">\n            <!--?lit$821797498$-->Node\n          </option>\n        <!---->\n        <!--?lit$821797498$-->\n      </select>\n    </solid-form-dropdown>\n          <button type=\"button\"><!--?lit$821797498$-->×</button>\n        </div>\n      <!---->\n      <button type=\"button\"><!--?lit$821797498$-->+</button>\n    </solid-multiple-form><!---->\n            <!--?lit$821797498$-->\n            <!--?lit$821797498$-->\n          </form>\n        \n        <!--?lit$821797498$-->\n      </solid-form>"
+}
