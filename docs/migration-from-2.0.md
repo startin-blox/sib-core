@@ -256,3 +256,16 @@ which is truthy and has neither `length` nor `map`.
 | `StoreOptions.fetchMethod` | `Promise<any>` | fetch function | a store built with a promise throws `TypeError: … .bind is not a function` |
 | `store.queryIndex()`, `store.queryIndexConjunction()` | – | `Promise<any[]>` | additive |
 | `getData()`, `_fetch()`, `_updateResource()` | – | trailing `bypassLoadingList` argument | additive |
+
+## The rich text editor renders its toolbar
+
+The editor mixin loaded the TinyMCE stylesheets from the unversioned
+`cdn.skypack.dev/tinymce` URLs and let TinyMCE fetch a skin of its own. The
+stylesheets now come from the installed `tinymce` package, inlined, and
+TinyMCE is configured with `skin: false`.
+
+Effect: the toolbar is built, so the editor container
+(`solid-form-editor > div > div`) has five children instead of four, the extra
+one being the hidden `tox-view-wrap` TinyMCE fills next to the editor. A
+selector that counts or indexes the children of that container must adapt. An
+application that loaded the TinyMCE stylesheets itself no longer needs to.
