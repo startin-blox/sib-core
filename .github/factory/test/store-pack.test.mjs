@@ -1,13 +1,29 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { isValidVersion, pack, reachable } from '../../store/pack.mjs';
 
 test('only 0.x versions are accepted', () => {
-  for (const v of ['0.1.0', '0.12.3', '0.2.0-beta.1']) assert.ok(isValidVersion(v), v);
-  for (const v of ['1.0.0', '3.0.0', '0.1', 'v0.1.0', '0.01.0', '0.1.0; ls', '', undefined])
+  for (const v of ['0.1.0', '0.12.3', '0.2.0-beta.1'])
+    assert.ok(isValidVersion(v), v);
+  for (const v of [
+    '1.0.0',
+    '3.0.0',
+    '0.1',
+    'v0.1.0',
+    '0.01.0',
+    '0.1.0; ls',
+    '',
+    undefined,
+  ])
     assert.ok(!isValidVersion(v), String(v));
 });
 
@@ -20,7 +36,10 @@ test('follows static, dynamic and side-effect imports', () => {
     'd.js': '',
     'index.js': 'import "./store.js";',
   };
-  assert.deepEqual(reachable('store.js', f => files[f]), ['a.js', 'b.js', 'd.js', 'store.js', 'sub/c.js']);
+  assert.deepEqual(
+    reachable('store.js', f => files[f]),
+    ['a.js', 'b.js', 'd.js', 'store.js', 'sub/c.js'],
+  );
 });
 
 test('the package holds the store only, under its own name', () => {
@@ -32,7 +51,9 @@ test('the package holds the store only, under its own name', () => {
   writeFileSync(join(dist, 'chunk.js'), '');
   writeFileSync(join(dist, 'index.js'), '');
   assert.deepEqual(pack('0.1.0', dist, out), ['chunk.js', 'store.js']);
-  const { name, version, repository } = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'));
+  const { name, version, repository } = JSON.parse(
+    readFileSync(join(out, 'package.json'), 'utf8'),
+  );
   assert.equal(name, '@startinblox/store');
   assert.equal(version, '0.1.0');
   assert.match(repository.url, /github\.com\/startin-blox\/sib-core\.git$/);
