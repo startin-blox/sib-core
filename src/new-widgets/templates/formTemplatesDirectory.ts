@@ -18,6 +18,7 @@ import { ValueRichtextMixin } from '../templatesDependencies/valueRichtextMixin.
 
 import { html } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
+import { repeat } from 'lit/directives/repeat.js';
 
 export const formTemplates = {
   text: {
@@ -288,11 +289,13 @@ export const formTemplates = {
   },
   multiple: {
     template: (_value: string, attributes: any) => html`
-      ${(attributes.children || []).map(
-        (child, index) => html`
-        <div data-index=${attributes.name + index}>
+      ${repeat(
+        attributes.children || [],
+        child => child,
+        (child: any) => html`
+        <div data-index=${attributes.name + child.itemIndex}>
           ${child}
-          <button type="button" class=${ifDefined(attributes.removeClass)} @click=${() => attributes.removeItem(index)}>${attributes.removeLabel}</button>
+          <button type="button" class=${ifDefined(attributes.removeClass)} @click=${() => attributes.removeItem(child)}>${attributes.removeLabel}</button>
         </div>
       `,
       )}
