@@ -1176,6 +1176,11 @@ export const DspCatalogDisplay = {
   renderDatasetItem(item: FederatedDataset) {
     const { dataset, provider } = item;
     const negotiationKey = `${dataset['@id']}@${provider.address}`;
+    const description =
+      dataset['dcterms:description'] ||
+      dataset['rdfs:comment'] ||
+      dataset['dcat:service']?.['rdfs:comment'] ||
+      dataset.properties?.description;
 
     return html`
       <div class="federated-dataset-item" data-dataset-id="${dataset['@id']}" data-provider="${provider.address}">
@@ -1189,12 +1194,8 @@ export const DspCatalogDisplay = {
         </div>
         
         ${
-          dataset['rdfs:comment'] ||
-          dataset['dcat:service']?.['rdfs:comment'] ||
-          dataset.properties?.description
-            ? html`<p class="dataset-description">
-              ${dataset['rdfs:comment'] || dataset['dcat:service']?.['rdfs:comment'] || dataset.properties?.description}
-            </p>`
+          description
+            ? html`<p class="dataset-description">${description}</p>`
             : ''
         }
         
