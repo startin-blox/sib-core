@@ -7,7 +7,9 @@
   "exports": {
     ".": "./dist/index.js",
     "./store": "./dist/store.js",
-    "./helpers": "./dist/helpers.js"
+    "./helpers": "./dist/helpers.js",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
   },
   "type": "module",
   "directories": {

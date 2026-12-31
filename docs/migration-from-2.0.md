@@ -104,11 +104,11 @@ compare the `master` branch (2.0) with this branch.
 | `@startinblox/core/helpers` | `dist/helpers.js` | `src/libs/helpers.ts` |
 
 Effect: `@startinblox/core/store` and `@startinblox/core/helpers` now resolve.
-Deep imports such as `@startinblox/core/dist/store.js` or
-`@startinblox/core/dist/libs/store/store.js` no longer resolve, because a
-package with an `exports` map only exposes the specifiers it lists: an
-application importing the store or the helpers that way must switch to the two
-subpaths.
+The `./dist/*` export keeps deep imports such as
+`@startinblox/core/dist/store.js` or
+`@startinblox/core/dist/libs/store/store.js` working, and
+`@startinblox/core/package.json` is exposed too. `@startinblox/core/store` is
+the recommended path for the store.
 
 ## Exports of `src/index.ts`
 
