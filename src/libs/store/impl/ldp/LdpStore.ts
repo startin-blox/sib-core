@@ -19,6 +19,17 @@ import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchPro
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import { appendServerPaginationToIri } from '../../shared/options/server-pagination.ts';
 
+const RDF_CONTENT_TYPES = [
+  'application/ld+json',
+  'application/json',
+  'application/rdf+xml',
+  'text/turtle',
+  'application/n-triples',
+  'application/n-quads',
+  'text/n3',
+  'application/trig',
+];
+
 // sib: 'http://cdn.startinblox.com/owl/ttl/vocab.ttl#',
 export const base_context = {
   '@vocab': 'https://cdn.startinblox.com/owl#',
@@ -347,6 +358,15 @@ export class LdpStore implements IStore<Resource> {
       credentials: 'include',
     }).then(response => {
       if (!response.ok) return;
+      const contentType = (
+        response.headers.get('content-type') || ''
+      ).toLowerCase();
+      if (!RDF_CONTENT_TYPES.some(type => contentType.includes(type))) {
+        console.warn(
+          `Store: skipping non-RDF response (${contentType}) for ${iri}`,
+        );
+        return;
+      }
       return response.json();
     });
   }
