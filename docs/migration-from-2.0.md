@@ -249,8 +249,8 @@ which is truthy and has neither `length` nor `map`.
 
 | member | 2.0 | now | effect |
 | --- | --- | --- | --- |
-| `store.getSession()` | promise of the session | removed | `store.getSession()` throws `TypeError: store.getSession is not a function` |
-| `store.session` | promise read from `<sib-auth>` | not set by the LDP store | `await store.session` is `undefined`; `<solid-membership>` reads it, so it renders nothing unless a store exposing `session` is configured |
+| `store.getSession()` | promise of the session | unchanged on the LDP store | none |
+| `store.session` | promise read from `<sib-auth>`, found when the store is created | promise read from `<sib-auth-oidc>` or `<sib-auth>`, found on each access | none; the element may now be added or defined after the store is created |
 | `store.fetch` | promise of a fetch function, used for authenticated requests only | fetch function `(input, init) => Promise<Response>`, used for every request | `await store.fetch` gives the function, not a response: call `await store.fetch(url, init)`. Requests go through the fetch of the auth element as soon as one is in the DOM |
 | `store.cache` | `CacheManager`, synchronous | `CacheManagerInterface`, asynchronous | see "The cache manager was renamed and is asynchronous" |
 | `StoreOptions.fetchMethod` | `Promise<any>` | fetch function | a store built with a promise throws `TypeError: … .bind is not a function` |
