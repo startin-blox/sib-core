@@ -56,7 +56,7 @@ const MultipleselectFormMixin = {
         }
       } catch {
         this.dataSrc = value;
-        this.setValue([{ '@id': value }]);
+        this.setSingleValue(value);
       }
     }
 
@@ -73,6 +73,13 @@ const MultipleselectFormMixin = {
     // if (this.resource['ldp:contains']) this.setValue(this.resource['ldp:contains']);
     // else if(!Array.isArray(this.resource)) this.setValue(this.resource)
 
+    this.planRender();
+  },
+  /** A container is not a value: its content is set by `populate` */
+  async setSingleValue(id: string) {
+    const resource = await this.store.get(id);
+    if (resource?.isContainer?.()) return;
+    this.setValue([{ '@id': id }]);
     this.planRender();
   },
   setValue(values: Resource[]) {

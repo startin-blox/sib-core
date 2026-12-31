@@ -12,6 +12,7 @@ const FormCheckboxesMixin = {
           console.error(e);
           this.listAttributes.values = [];
         }
+        this.listAttributes.unselected?.clear(); // new stored values
         this.render();
         this.element.dispatchEvent(new Event('change'));
       },

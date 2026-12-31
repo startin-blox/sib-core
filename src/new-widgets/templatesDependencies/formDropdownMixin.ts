@@ -13,6 +13,7 @@ const FormDropdownMixin = {
             console.error(e);
             this.listAttributes.values = [];
           }
+          this.listAttributes.unselected?.clear(); // new stored values
           this.render(); // use render to make sure the dispatch always happen after
           this.dispatchChange();
         }

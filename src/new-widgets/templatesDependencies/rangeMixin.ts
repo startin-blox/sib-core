@@ -102,11 +102,13 @@ const RangeMixin = {
         return { value, label, selectedValue };
       };
 
-      this.listAttributes.range = await Promise.all(
+      const range = await Promise.all(
         resources
           .filter(el => el !== null)
           .map(async r => await getRangeValue(r)),
       );
+      this.rememberUnselected?.(); // before the options change
+      this.listAttributes.range = range;
     }
 
     this.planRender();

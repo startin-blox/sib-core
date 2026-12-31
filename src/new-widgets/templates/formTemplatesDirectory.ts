@@ -13,6 +13,11 @@ import { MultipleFormMixin } from '../templatesDependencies/multipleFormMixin.ts
 import { MultipleselectFormMixin } from '../templatesDependencies/multipleselectFormMixin.ts';
 import { PatternMixin } from '../templatesDependencies/patternMixin.ts';
 import { RangeMixin } from '../templatesDependencies/rangeMixin.ts';
+import {
+  StoredValuesMixin,
+  getMissingOptions,
+  getStoredIds,
+} from '../templatesDependencies/storedValuesMixin.ts';
 import { ValueEditorMixin } from '../templatesDependencies/valueEditorMixin.ts';
 import { ValueRichtextMixin } from '../templatesDependencies/valueRichtextMixin.ts';
 
@@ -157,7 +162,13 @@ export const formTemplates = {
     dependencies: [FormMixin],
   },
   dropdown: {
-    template: (value: string, attributes: any) => html`
+    template: (value: string, attributes: any) => {
+      const selected = getStoredIds(
+        attributes.multiple ? attributes.values : value,
+        attributes,
+      );
+      const isSelected = (option: unknown) => selected.includes(String(option));
+      return html`
       <select
         name=${ifDefined(attributes.name)}
         id=${ifDefined(attributes.id)}
@@ -180,7 +191,7 @@ export const formTemplates = {
           el => html`
           <option
             value=${el.value}
-            ?selected=${!attributes.multiple ? value === el.selectedValue : attributes.values.includes(el.selectedValue)}
+            ?selected=${isSelected(el.selectedValue)}
           >
             ${el.label}
           </option>
@@ -190,15 +201,23 @@ export const formTemplates = {
           ([key, val]) => html`
           <option
             value="${key}"
-            ?selected=${!attributes.multiple ? value === key : attributes.values.includes(key)}
+            ?selected=${isSelected(key)}
           >
             ${val}
           </option>
         `,
         )}
+        ${repeat(
+          getMissingOptions(selected, attributes),
+          option => option.value,
+          option => html`
+          <option value=${option.value} selected>${option.label}</option>
+        `,
+        )}
       </select>
-    `,
-    dependencies: [FormDropdownMixin, FormMixin, RangeMixin],
+    `;
+    },
+    dependencies: [FormDropdownMixin, FormMixin, RangeMixin, StoredValuesMixin],
   },
   radio: {
     template: (value: string, attributes: any) => html`
@@ -239,7 +258,9 @@ export const formTemplates = {
     dependencies: [FormRadioMixin, FormMixin, RangeMixin],
   },
   multicheckbox: {
-    template: (_value: string, attributes: any) => html`
+    template: (_value: string, attributes: any) => {
+      const checked = getStoredIds(attributes.values, attributes);
+      return html`
       <fieldset>
         <legend 
           name=${ifDefined(attributes.name)}>
@@ -251,7 +272,7 @@ export const formTemplates = {
             <input
               type="checkbox"
               value=${el.value}
-              ?checked=${attributes.values.includes(el.selectedValue)}
+              ?checked=${checked.includes(String(el.selectedValue))}
             /> <span>${el.label}</span>
           </label>
         `,
@@ -265,9 +286,25 @@ export const formTemplates = {
           </label>
         `,
         )}
+        ${repeat(
+          getMissingOptions(checked, attributes),
+          option => option.value,
+          option => html`
+          <label>
+            <input type="checkbox" value=${option.value} checked />
+            <span>${option.label}</span>
+          </label>
+        `,
+        )}
       </fieldset>
-    `,
-    dependencies: [FormCheckboxesMixin, FormMixin, RangeMixin],
+    `;
+    },
+    dependencies: [
+      FormCheckboxesMixin,
+      FormMixin,
+      RangeMixin,
+      StoredValuesMixin,
+    ],
   },
   checkboxes: {
     template: (_value: string, attributes: any) => html`
