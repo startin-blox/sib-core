@@ -28,6 +28,18 @@ flowchart TD
 
 No job both runs the agent's code and can write to GitHub. The agent hands over a git bundle, which the publish job checks before pushing.
 
+## The local worker
+
+`local/worker.sh` replaces `factory.yml` for `tier:local` issues, on a computer with a GPU. It calls the same `pick.mjs`, `run-agent.sh`, `check-work.sh` and `publish.sh`, so the rules and the resulting PRs are the same.
+
+| Step | Where | Internet | GitHub login |
+|---|---|---|---|
+| Choose the issue, publish | your computer | yes | yes |
+| Install dependencies | container | yes | no |
+| Agent | container | only the model, and the CDNs in `allowed-hosts.json` | no |
+
+It asks GitHub for work, so GitHub never connects to the computer.
+
 ## State
 
 There is no database and no server. The state is in GitHub:
