@@ -1,4 +1,4 @@
-describe('store non-RDF fetch guards', function () {
+describe('store non-RDF fetch guards', () => {
   beforeEach(() => {
     cy.visit('/examples/e2e/store.html');
   });
