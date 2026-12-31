@@ -99,4 +99,71 @@ describe('IndexedDBCacheManager', () => {
     cache = new IndexedDBCacheManager();
     expect(await cache.getById('urn:persist')).to.deep.equal(r);
   });
+
+  it('should report a value which cannot be cloned', async () => {
+    const warnings: any[][] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: any[]) => {
+      warnings.push(args);
+    };
+
+    try {
+      await cache.set('/uncloneable', {
+        '@id': 'urn:uncloneable',
+        name: 'Stored',
+        notCloneable: () => undefined,
+      } as any);
+    } finally {
+      console.warn = originalWarn;
+    }
+
+    expect(warnings).to.have.length(1);
+    expect(await cache.getById('urn:uncloneable')).to.deep.equal({
+      '@id': 'urn:uncloneable',
+      name: 'Stored',
+    });
+  });
+
+  it('should drop the content of the previous database version', async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase('CacheManagerDB');
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () =>
+        reject(new Error('CacheManagerDB deletion blocked'));
+    });
+
+    // Recreate the database as version 1 used to write it
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('CacheManagerDB', 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore('resources', { keyPath: 'id' });
+        db.createObjectStore('urlToId', { keyPath: 'url' });
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(['resources', 'urlToId'], 'readwrite');
+        tx.objectStore('resources').put({ id: 'urn:legacy', name: 'Legacy' });
+        tx.objectStore('urlToId').put({ url: '/legacy', id: 'urn:legacy' });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      request.onerror = () => reject(request.error);
+    });
+
+    cache = new IndexedDBCacheManager();
+
+    expect(await cache.getById('urn:legacy')).to.be.undefined;
+    expect(await cache.getIdByUrl('/legacy')).to.be.undefined;
+    expect(await cache.getByUrl('/legacy')).to.be.undefined;
+
+    await cache.set('/fresh', { '@id': 'urn:fresh' } as any);
+    expect(await cache.getById('urn:fresh')).to.deep.equal({
+      '@id': 'urn:fresh',
+    });
+  });
 });
