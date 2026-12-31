@@ -154,7 +154,7 @@ async function scenario(script, limits = {}) {
   mkdirSync(bin);
   writeFileSync(
     join(bin, 'gh'),
-    `#!/bin/bash\nprintf '%s\\n' "$*" >> "${dir}/gh.log"\ncase "$1 $2" in "issue view") echo "Do it";; "pr create") echo https://example.test/pr/1;; esac\n`,
+    `#!/bin/bash\nprintf '%s\\n' "$*" >> "${dir}/gh.log"\n[[ "$*" != *"--body-file -"* ]] || cat >> "${dir}/gh.log"\ncase "$1 $2" in "issue view") echo "Do it";; "pr create") echo https://example.test/pr/1;; esac\n`,
   );
   chmodSync(join(bin, 'gh'), 0o755);
   const pub = spawnSync(join(FACTORY_DIR, 'publish.sh'), {
@@ -202,6 +202,7 @@ test('a finished issue becomes a draft PR, with its cost', opts, async () => {
   assert.match(r.gh, /workflow run ci\.yml --ref agent\/issue-7-99/);
   assert.match(r.body, /ping @\u200bsomeone/);
   assert.equal(r.result.steps, 2);
+  assert.equal(r.result.finished, true);
   assert.ok(r.result.cost > 0, `cost ${r.result.cost}`);
   assert.ok(JSON.stringify(r.seen[0].messages).includes('Issue #7: Do it'));
   assert.ok(!existsSync(join(r.dir, 'work', 'pwned')));
@@ -242,13 +243,35 @@ test('git push is denied to the agent', opts, async () => {
 });
 const endless = Array.from({ length: 200 }, (_, i) => `echo ${i} >> log.txt`);
 test(
-  'an endless session is stopped at the step limit, and its work is kept',
+  'an endless session is stopped at the step limit, and is not published',
   opts,
   async () => {
     const r = await scenario(endless, { MAX_STEPS: '6' });
     assert.ok(r.turns <= 8, `${r.turns} turns`);
     assert.equal(r.result.exit, 124);
-    assert.match(r.body, /stopped early/);
+    assert.equal(r.branches, '');
+    assert.match(r.gh, /agent:failed/);
+  },
+);
+test(
+  'a session that ends at the step limit of OpenCode counts as unfinished',
+  opts,
+  async () => {
+    const { steps } = JSON.parse(
+      readFileSync(join(FACTORY_DIR, 'opencode.json'), 'utf8'),
+    ).agent.build;
+    const config = JSON.parse(
+      readFileSync(join(FACTORY_DIR, 'config.json'), 'utf8'),
+    );
+    assert.ok(steps < config.limits.steps, 'the guard must come second');
+    const r = await scenario([
+      ...endless.slice(0, steps - 1),
+      { text: 'Out of steps, ask @someone' },
+    ]);
+    assert.deepEqual([r.result.exit, r.result.finished], [0, false]);
+    assert.equal(r.branches, '');
+    assert.match(r.gh, /agent:failed/);
+    assert.match(r.gh, /Out of steps, ask @\u200bsomeone/);
   },
 );
 test('a session is stopped at the cost limit', opts, async () => {
