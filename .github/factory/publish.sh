@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Opens a draft PR from the agent's work, or reports why there is none. Never runs the agent's code.
-# Env: ISSUE, BASE, WORK, OUT, FACTORY_DIR, RUN_URL, GITHUB_RUN_ID, GH_TOKEN, GH_REPO
+# Env: ISSUE, BASE, WORK, OUT, FACTORY_DIR, GITHUB_RUN_ID, GH_TOKEN, GH_REPO, and RUN_URL when it runs on GitHub
 set -euo pipefail
+run=${RUN_URL:+ [Run]($RUN_URL)}
 fail() {
   gh issue edit "$ISSUE" --remove-label agent:working --add-label agent:failed
-  gh issue comment "$ISSUE" --body "The agent did not produce a pull request: $1. [Run]($RUN_URL)"
+  gh issue comment "$ISSUE" --body "The agent did not produce a pull request: $1.$run"
   exit 0
 }
 [ -f "$OUT/result.json" ] || fail "the run stopped before it finished"
@@ -22,7 +23,7 @@ title=$(gh issue view "$ISSUE" --json title --jq .title)
   [ "$(jq -r .exit "$OUT/result.json")" = 0 ] || echo "**The agent stopped early (exit $(jq -r .exit "$OUT/result.json")), so this may be incomplete.**"
   echo
   sed 's/@/@\xe2\x80\x8b/g' "$OUT/summary.md" | head -c 20000 # no accidental mentions
-  printf '\n\n---\n%s. [Run](%s)\n' "$info" "$RUN_URL"
+  printf '\n\n---\n%s.%s\n' "$info" "$run"
 } > "$OUT/body.md"
 if url=$(gh pr create --draft --base "$BASE" --head "$branch" --title "$title" --body-file "$OUT/body.md"); then
   gh issue edit "$ISSUE" --remove-label agent:working --add-label agent:review
@@ -30,5 +31,5 @@ if url=$(gh pr create --draft --base "$BASE" --head "$branch" --title "$title" -
 else
   fail "the branch \`$branch\` was pushed, but the PR could not be opened. Check that Actions may create pull requests"
 fi
-# Pushes made with the workflow token do not start CI, so start it here.
-gh workflow run ci.yml --ref "$branch"
+# Pushes made with the workflow token do not start CI, so start it here. A person's push does.
+[ -z "${RUN_URL:-}" ] || gh workflow run ci.yml --ref "$branch"

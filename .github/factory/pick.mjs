@@ -19,6 +19,7 @@ export function pick({
   labeller,
   only, // issue number asked for by hand; the person who asked replaces the labeller
   model: forcedModel,
+  provider = 'openrouter/', // the local worker passes 'local/'
 }) {
   const { labels } = config;
   if (openPullRequests >= config.maxOpenPullRequests)
@@ -56,8 +57,9 @@ export function pick({
         .find(n => n.startsWith('tier:'))
         ?.slice(5) ?? config.defaultTier;
     const model = forcedModel || models[tier] || config.models[tier];
-    // The budget is enforced through OpenRouter, so no other provider is accepted.
-    if (!model?.startsWith('openrouter/')) {
+    // The cloud budget is enforced through OpenRouter, so the cloud takes no other provider.
+    // This also keeps the cloud and the local worker away from each other's issues.
+    if (!model?.startsWith(provider)) {
       skipped.push(
         `#${issue.number} has no usable model: tier "${tier}", model "${model}"`,
       );
@@ -120,6 +122,7 @@ if (import.meta.main) {
     labeller,
     only,
     model,
+    provider: process.env.PROVIDER || undefined,
   });
   process.stdout.write(`${JSON.stringify(choice)}\n`);
 }
