@@ -1,8 +1,10 @@
+import { IndexedDBCacheManager } from '../../../src/libs/store/cache/IndexedDb.ts';
 import { LdpStore } from '../../../src/libs/store/impl/ldp/LdpStore.ts';
+import { StoreService } from '../../../src/libs/store/storeService.ts';
 
 const baseUrl = Cypress.config().baseUrl;
 
-export const base_context = {
+const base_context = {
   '@vocab': 'https://cdn.startinblox.com/owl#',
   rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
   rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
@@ -17,10 +19,36 @@ export const base_context = {
   lng: 'geo:long',
 };
 
+const cacheManagers = [
+  { name: 'InMemoryCacheManager', createCache: () => undefined },
+  {
+    name: 'IndexedDBCacheManager',
+    createCache: () => new IndexedDBCacheManager(),
+  },
+];
+
 // FIXME: Fix this tests suite
-describe('store', { testIsolation: false }, function () {
+for (const { name, createCache } of cacheManagers) {
+  describe(`store with ${name}`, { testIsolation: false }, function () {
+    storeTests.call(this, createCache);
+  });
+}
+
+function storeTests(
+  this: Mocha.Suite,
+  createCache: () => IndexedDBCacheManager | undefined,
+) {
+  const newStore = () => new LdpStore({ cacheManager: createCache() });
+
   this.beforeAll('visit', () => {
     cy.visit('/examples/e2e/store.html');
+    cy.window().then(async (win: any) => {
+      if (!createCache()) return;
+      // The class of the application window, not the one of the spec
+      const lib = await win.eval("import('/dist/store.js')");
+      win.sibStore.cache = new lib.IndexedDBCacheManager();
+      await win.sibStore.cache.clear();
+    });
   });
 
   it('has prototype', () => {
@@ -374,6 +402,7 @@ describe('store', { testIsolation: false }, function () {
       .its('request.url')
       .should('equal', `${baseUrl}/examples/data/list/users/users.jsonld`);
 
+    cy.window().then((win: any) => win.PubSub.publish.resetHistory());
     cy.window()
       .its('sibStore')
       .invoke('delete', '/examples/data/list/users/user-1.jsonld');
@@ -381,6 +410,9 @@ describe('store', { testIsolation: false }, function () {
       .its('request.url')
       .should('equal', `${baseUrl}/examples/data/list/users/user-1.jsonld`);
 
+    // delete() does not wait for the refresh it starts: wait for its
+    // notification, so that it does not change the cache during the next tests
+    cy.window().its('PubSub.publish').should('have.been.called');
     cy.window().then((win: any) => {
       expect(win.sibStore.clearCache).to.be.called;
       expect(win.PubSub.publish).to.be.called;
@@ -602,7 +634,7 @@ describe('store', { testIsolation: false }, function () {
 
   it('refreshResources keeps cache size unchanged (isolated cache)', () => {
     cy.window().then(() => {
-      const testStore = new LdpStore({});
+      const testStore = newStore();
 
       const rel1 = '/examples/data/list/users/user-1.jsonld';
       const rel2 = '/examples/data/list/users/users.jsonld';
@@ -737,7 +769,7 @@ describe('store', { testIsolation: false }, function () {
 
     it('resolves with null when caching fails', () => {
       cy.wrap(null).then(async () => {
-        const store = new LdpStore({});
+        const store = newStore();
         const id = '/examples/data/getdata-settles/caching-fails.jsonld';
         let fetches = 0;
         store.fetchData = () => {
@@ -763,7 +795,7 @@ describe('store', { testIsolation: false }, function () {
 
     it('fetches the resource when the first cache check throws', () => {
       cy.wrap(null).then(async () => {
-        const store = new LdpStore({});
+        const store = newStore();
         const id = '/examples/data/getdata-settles/cache-check-throws.jsonld';
         let fetches = 0;
         store.fetchData = () => {
@@ -783,7 +815,7 @@ describe('store', { testIsolation: false }, function () {
 
     it('resolves with null when the resource has an invalid @context', () => {
       cy.wrap(null).then(async () => {
-        const store = new LdpStore({});
+        const store = newStore();
         const id = '/examples/data/getdata-settles/invalid-context.jsonld';
         let fetches = 0;
         store.fetchData = () => {
@@ -806,7 +838,7 @@ describe('store', { testIsolation: false }, function () {
 
     it('settles every simultaneous caller with null when it fails', () => {
       cy.wrap(null).then(async () => {
-        const store = new LdpStore({});
+        const store = newStore();
         const id = '/examples/data/getdata-settles/simultaneous.jsonld';
         let fetches = 0;
         store.fetchData = () => {
@@ -831,7 +863,7 @@ describe('store', { testIsolation: false }, function () {
 
     it('succeeds on a later call after a failure', () => {
       cy.wrap(null).then(async () => {
-        const store = new LdpStore({});
+        const store = newStore();
         const id = '/examples/data/getdata-settles/later-call.jsonld';
         let fetches = 0;
         store.fetchData = () => {
@@ -882,6 +914,83 @@ describe('store', { testIsolation: false }, function () {
         const name = await resource.name;
         expect(name).to.equal('ok');
       });
+    });
+  });
+}
+
+describe('LdpStore with a persistent cache', () => {
+  const newStore = () =>
+    new LdpStore({ cacheManager: new IndexedDBCacheManager() });
+  const context = {
+    '@vocab': 'https://cdn.startinblox.com/owl#',
+    ldp: 'http://www.w3.org/ns/ldp#',
+  };
+  const id = '/examples/data/persistent/resource.jsonld';
+
+  const respondWith = (body: object) =>
+    cy
+      .intercept('GET', `**${id}`, {
+        body: { '@context': context, '@id': id, ...body },
+        headers: { 'content-type': 'application/ld+json' },
+      })
+      .as('resource');
+
+  beforeEach(async () => {
+    await new IndexedDBCacheManager().clear();
+  });
+
+  it('sends one request, also with a new store instance', () => {
+    respondWith({ username: 'admin' });
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      for (const current of [store, store, newStore()]) {
+        const resource: any = await current.getData(id, context);
+        expect(await resource.username).to.equal('admin');
+        expect(resource.isFullResource()).to.equal(true);
+        expect(resource.isContainer()).to.equal(false);
+      }
+    });
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('saves the merged resource', () => {
+    respondWith({ username: 'admin' });
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      await store.getData(id, context);
+      await store.getData(id, context, '', {
+        '@context': context,
+        '@id': id,
+        email: 'a@b.c',
+      });
+
+      const resource: any = await newStore().get(id);
+      expect(await resource.username).to.equal('admin');
+      expect(await resource.email).to.equal('a@b.c');
+    });
+  });
+
+  it('gives the fetched data to a proxy of an incomplete resource', () => {
+    respondWith({ username: 'admin' });
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      await store.getData('store://local.parent', context, '', {
+        '@context': context,
+        '@type': 'http://www.w3.org/ns/ldp#Container',
+        'http://www.w3.org/ns/ldp#contains': [{ '@id': id }],
+      });
+      const parent: any = await store.get('store://local.parent');
+      const [child] = await parent['ldp:contains'];
+      expect(child.isFullResource()).to.equal(false);
+      // The proxy fetches through the default store, share the cache with it
+      const defaultStore = StoreService.getInstance();
+      const defaultCache = defaultStore.cache;
+      defaultStore.cache = store.cache;
+      try {
+        expect(await child.username).to.equal('admin');
+      } finally {
+        defaultStore.cache = defaultCache;
+      }
     });
   });
 });

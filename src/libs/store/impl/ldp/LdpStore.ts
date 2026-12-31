@@ -106,6 +106,10 @@ export interface IndexQueryContainer {
   'ldp:contains': any[];
 }
 
+// Proxy of each cached data object, so that an in-memory cache, which returns
+// the same object on each read, always gives the same proxy.
+const proxies = new WeakMap<object, any>();
+
 export class LdpStore implements IStore<Resource> {
   cache: CacheManagerInterface;
   subscriptionIndex: Map<string, any>; // index of all the containers per resource
@@ -119,6 +123,7 @@ export class LdpStore implements IStore<Resource> {
   contextParser: JSONLDContextParser.ContextParser;
   private searchProvider: SearchProvider;
   private cleanupAuth?: () => void;
+  private mergeQueue: Promise<unknown> = Promise.resolve();
   private _session?: Promise<any>;
 
   constructor(private storeOptions: StoreOptions) {
@@ -251,6 +256,13 @@ export class LdpStore implements IStore<Resource> {
     if (serverSearch) {
       key = appendServerSearchToIri(key, serverSearch);
     }
+    // A persistent cache is slow enough for another call to load the resource
+    // while the cache is checked: get its result, not to fetch it a second time
+    let loaded: { resource: any } | undefined;
+    const onReady = this.resolveResource(key, resource => {
+      loaded = { resource };
+    });
+    document.addEventListener('resourceReady', onReady);
     try {
       if (
         localData == null &&
@@ -263,7 +275,10 @@ export class LdpStore implements IStore<Resource> {
     } catch (error) {
       // The cache is unusable: log the error and fetch the resource
       console.error(id, error);
+    } finally {
+      document.removeEventListener('resourceReady', onReady);
     }
+    if (loaded && localData == null && !forceFetch) return loaded.resource;
     return new Promise(async resolve => {
       try {
         document.addEventListener(
@@ -450,14 +465,12 @@ export class LdpStore implements IStore<Resource> {
     // Either we modify it by adding the parentId and we end up with
     // a lot of cached permissions objects associated with the container top resource (like xxxxx/circles/)
     const customGetter = await this.initGetter();
-    await this.cache.linkUrlWithId(
-      parentId,
-      customGetter.getEmptyResource(
-        resources['@id'],
-        clientContext,
-        parentContext,
-      ) as any,
+    const emptyResource: any = customGetter.getEmptyResource(
+      resources['@id'],
+      clientContext,
+      parentContext,
     );
+    await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
     const flattenedResources: any = await jsonld.flatten(resources);
     const compactedResources: any[] = await Promise.all(
       flattenedResources.map(async r => jsonld.compact(await r, {})),
@@ -501,17 +514,7 @@ export class LdpStore implements IStore<Resource> {
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
 
-      if (await this.get(key)) {
-        // if already cached, merge data
-        // await this.cache.get(key)?.merge(resourceProxy);
-        const resourceFromCache = await this.cache.get(key);
-        if (resourceFromCache) {
-          resourceFromCache.merge(resourceProxy);
-        }
-      } else {
-        // else, put in cache
-        await this.cacheResource(key, resourceProxy);
-      }
+      await this._mergeIntoCache(key, resourceProxy);
     }
   }
 
@@ -521,7 +524,36 @@ export class LdpStore implements IStore<Resource> {
    * @param resourceProxy
    */
   async cacheResource(key: string, resourceProxy: any) {
-    await this.cache.set(key, resourceProxy);
+    await this.cache.set(key, this._toCacheData(resourceProxy));
+  }
+
+  /**
+   * Plain data to store for a proxy
+   * @param resourceProxy
+   */
+  private _toCacheData(resourceProxy: any) {
+    const data = resourceProxy.toCacheData?.();
+    if (!data) return resourceProxy;
+    proxies.set(data, resourceProxy);
+    return data;
+  }
+
+  /**
+   * Cache the resource, merged with the cached one if any. Merges are queued:
+   * with a persistent cache, two concurrent ones would each start from their own
+   * copy, and the last one saved would discard the other.
+   * @param key
+   * @param resourceProxy
+   */
+  private _mergeIntoCache(key: string, resourceProxy: any): Promise<void> {
+    const merge = this.mergeQueue.then(async () => {
+      const cached: any = await this.get(key);
+      cached?.merge(resourceProxy);
+      // Save again: a persistent cache does not see changes made in memory
+      await this.cacheResource(key, cached ?? resourceProxy);
+    });
+    this.mergeQueue = merge.catch(() => undefined);
+    return merge;
   }
 
   /**
@@ -725,8 +757,16 @@ export class LdpStore implements IStore<Resource> {
       id = appendServerSearchToIri(id, serverSearch);
     }
 
-    const resource = (await this.cache.get(id)) || null;
-    return resource;
+    const cached: any = await this.cache.get(id);
+    if (!cached?.sibCachedGetter) return cached || null;
+
+    let proxy = proxies.get(cached);
+    if (!proxy) {
+      const customGetter = await this.initGetter();
+      proxy = proxies.get(cached) ?? customGetter.fromCacheData(cached);
+      proxies.set(cached, proxy);
+    }
+    return proxy;
   }
 
   /**
@@ -736,7 +776,7 @@ export class LdpStore implements IStore<Resource> {
   async clearCache(id: string): Promise<void> {
     if (await this.cache.has(id)) {
       // For federation, clear each source
-      const resource = await this.cache.get(id);
+      const resource = await this.get(id);
       const predicate = resource ? await resource['listPredicate'] : null;
       if (predicate) {
         for (const child of predicate) {
