@@ -18,6 +18,7 @@ import {
 import type {
   CacheEntryStatus,
   CacheManagerInterface,
+  CacheSetOptions,
 } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
@@ -482,6 +483,10 @@ export class LdpStore implements IStore<Resource> {
     const compactedResources: any[] = await Promise.all(
       flattenedResources.map(async r => jsonld.compact(await r, {})),
     );
+    // Only the fetched resource itself is a complete fetch: the other nodes of
+    // the graph are partial data merged into what is cached, which must not
+    // make an older copy fresh again.
+    const fetchedId = resources['@id'] || resources.id;
 
     for (const resource of compactedResources) {
       const id = resource['@id'] || resource.id;
@@ -521,7 +526,11 @@ export class LdpStore implements IStore<Resource> {
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
 
-      await this._mergeIntoCache(key, resourceProxy);
+      await this._mergeIntoCache(
+        key,
+        resourceProxy,
+        !fetchedId || id !== fetchedId,
+      );
     }
   }
 
@@ -529,9 +538,15 @@ export class LdpStore implements IStore<Resource> {
    * Put proxy in cache
    * @param key
    * @param resourceProxy
+   * @param options - `partial` when the proxy is data merged into the cached
+   * resource, and must not make it fresh again
    */
-  async cacheResource(key: string, resourceProxy: any) {
-    await this.cache.set(key, this._toCacheData(resourceProxy));
+  async cacheResource(
+    key: string,
+    resourceProxy: any,
+    options?: CacheSetOptions,
+  ) {
+    await this.cache.set(key, this._toCacheData(resourceProxy), options);
   }
 
   /**
@@ -551,13 +566,19 @@ export class LdpStore implements IStore<Resource> {
    * copy, and the last one saved would discard the other.
    * @param key
    * @param resourceProxy
+   * @param partial - the resource is partial data merged into the cached one,
+   * and must not make it fresh again
    */
-  private _mergeIntoCache(key: string, resourceProxy: any): Promise<void> {
+  private _mergeIntoCache(
+    key: string,
+    resourceProxy: any,
+    partial = false,
+  ): Promise<void> {
     const merge = this.mergeQueue.then(async () => {
       const cached: any = await this.get(key);
       cached?.merge(resourceProxy);
       // Save again: a persistent cache does not see changes made in memory
-      await this.cacheResource(key, cached ?? resourceProxy);
+      await this.cacheResource(key, cached ?? resourceProxy, { partial });
     });
     this.mergeQueue = merge.catch(() => undefined);
     return merge;

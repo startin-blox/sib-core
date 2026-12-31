@@ -3,6 +3,7 @@ import type { Resource } from '../shared/types.ts';
 import type {
   CacheEntryStatus,
   CacheManagerInterface,
+  CacheSetOptions,
 } from './CacheManager.ts';
 import { InMemoryCacheManager } from './InMemory.ts';
 
@@ -71,6 +72,71 @@ function isClosedConnection(error: unknown): boolean {
 }
 
 /**
+ * Records whose write in IndexedDB failed, kept in memory so that the
+ * resources stay usable for this page: they replace the copy which is still
+ * in the database, until they can be written again.
+ */
+class KeptRecords {
+  private readonly records = new Map<string, StoredResource>();
+  private readonly urls = new Map<string, string>();
+
+  get size(): number {
+    return this.records.size;
+  }
+
+  put(url: string, record: StoredResource): void {
+    this.records.set(record.id, record);
+    this.urls.set(url, record.id);
+  }
+
+  /** Record kept for an @id. */
+  record(id: string): StoredResource | undefined {
+    return this.records.get(id);
+  }
+
+  /** @id a fetch URL is mapped to. */
+  url(url: string): string | undefined {
+    return this.urls.get(url);
+  }
+
+  /** Record kept for an @id, or for the @id a fetch URL maps to. */
+  find(ref: string): StoredResource | undefined {
+    const record = this.records.get(ref);
+    if (record) return record;
+    const id = this.urls.get(ref);
+    return id ? this.records.get(id) : undefined;
+  }
+
+  /** Every @id kept in memory. */
+  ids(): IterableIterator<string> {
+    return this.records.keys();
+  }
+
+  /** Removes the record of an @id and every URL mapping of it. */
+  remove(id: string): boolean {
+    const had = this.records.delete(id);
+    for (const [url, mappedId] of this.urls) {
+      if (mappedId === id) this.urls.delete(url);
+    }
+    return had;
+  }
+
+  /**
+   * The resource was stored again: its record and the mapping which was
+   * written go, the mappings the database does not know yet stay.
+   */
+  forget(id: string, url: string): void {
+    this.records.delete(id);
+    this.urls.delete(url);
+  }
+
+  clear(): void {
+    this.records.clear();
+    this.urls.clear();
+  }
+}
+
+/**
  * A centralized cache manager for JSON-LD resources, backed by IndexedDB.
  *
  * Handles the decoupling between the fetch URL and the resource's internal @id.
@@ -81,8 +147,11 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   private readonly maxAge: number;
   /** Used when IndexedDB cannot be used, so that the store keeps working. */
   private readonly memory = new InMemoryCacheManager();
+  /** Used when a resource cannot be written, so that it is not lost. */
+  private readonly kept = new KeptRecords();
   private dbPromise?: Promise<IDBDatabase | undefined>;
   private warned = false;
+  private warnedWrite = false;
 
   constructor(options: IndexedDBCacheManagerOptions = {}) {
     this.databaseName = options.databaseName ?? DB_NAME;
@@ -275,6 +344,19 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   }
 
   /**
+   * Warns once that a resource cannot be saved, whatever the number of writes
+   * which failed.
+   */
+  private warnWriteFailed(error: unknown): void {
+    if (this.warnedWrite) return;
+    this.warnedWrite = true;
+    console.warn(
+      '[CacheManager] A resource cannot be saved in IndexedDB, it is kept in memory for this page',
+      error,
+    );
+  }
+
+  /**
    * Runs an operation on the database. Falls back to memory when IndexedDB
    * cannot be used, and runs the operation again on a new connection when
    * another tab closed ours with a version change.
@@ -349,17 +431,21 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
 
   /**
    * Reads the record stored for an @id, or for the @id a fetch URL maps to.
+   * A record kept in memory replaces the copy which is still in the database.
    */
   private async findRecord(
     db: IDBDatabase,
     ref: string,
   ): Promise<StoredResource | undefined> {
+    const kept = this.kept.find(ref);
+    if (kept) return kept;
+
     const record = await this.getRecord(db, ref);
     if (record) return record;
 
-    const id = await this.getId(db, ref);
+    const id = this.kept.url(ref) ?? (await this.getId(db, ref));
     if (!id) return undefined;
-    return this.getRecord(db, id);
+    return this.kept.record(id) ?? (await this.getRecord(db, id));
   }
 
   /** A record older than the maximum age must not be served anymore. */
@@ -381,9 +467,11 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   async getByUrl(url: string): Promise<Resource | undefined> {
     return this.withDb(
       async db => {
-        const id = await this.getId(db, url);
+        const id = this.kept.url(url) ?? (await this.getId(db, url));
         if (!id) return undefined;
-        return this.toResource(await this.getRecord(db, id));
+        return this.toResource(
+          this.kept.record(id) ?? (await this.getRecord(db, id)),
+        );
       },
       () => this.memory.getByUrl(url),
     );
@@ -397,7 +485,8 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   async getById(id: string): Promise<Resource | undefined> {
     return this.withDb(
-      async db => this.toResource(await this.getRecord(db, id)),
+      async db =>
+        this.toResource(this.kept.record(id) ?? (await this.getRecord(db, id))),
       () => this.memory.getById(id),
     );
   }
@@ -424,9 +513,16 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   async length(): Promise<number> {
     return this.withDb(
-      db => {
+      async db => {
         const tx = db.transaction(RESOURCES_STORE, 'readonly');
-        return this.request(tx.objectStore(RESOURCES_STORE).count());
+        const store = tx.objectStore(RESOURCES_STORE);
+        if (this.kept.size === 0) return this.request(store.count());
+
+        // A record kept in memory replaces the copy of the database: count it once
+        const keys = await this.request(store.getAllKeys());
+        const ids = new Set(keys.map(String));
+        for (const id of this.kept.ids()) ids.add(id);
+        return ids.size;
       },
       () => this.memory.length(),
     );
@@ -438,8 +534,14 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    *
    * @param url - The URL from which the resource was fetched.
    * @param resource - The JSON-LD resource to store. Must contain a valid `@id`.
+   * @param options - `partial` when the resource is data merged into the
+   * cached one: the time of the older data is kept.
    */
-  async set(url: string, resource: Resource): Promise<void> {
+  async set(
+    url: string,
+    resource: Resource,
+    options?: CacheSetOptions,
+  ): Promise<void> {
     const id = resource?.['@id'];
     if (!id) {
       console.warn('[CacheManager] Resource has no @id', resource);
@@ -448,28 +550,66 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
 
     const resolved = await resource;
     const stored = this.toStored(id, resolved);
-    return this.withDb(
-      async db => {
-        const tx = db.transaction(
-          [RESOURCES_STORE, URL_TO_ID_STORE],
-          'readwrite',
-        );
-        const done = this.transactionDone(tx);
-        try {
-          tx.objectStore(RESOURCES_STORE).put(stored);
+    // The copy kept in memory is the newer one: partial data must not make it
+    // fresh again either.
+    const kept = this.kept.record(id);
+    const keepAge = options?.partial === true;
+    if (keepAge && kept) stored.savedAt = kept.savedAt;
 
-          // Put the URL → @id mapping
-          const mapping: StoredUrlMapping = { url, id };
-          tx.objectStore(URL_TO_ID_STORE).put(mapping);
-        } catch (error) {
-          // Rejecting `done` must not surface as an unhandled rejection
-          await done.catch(() => undefined);
-          throw error;
-        }
-        await done;
-      },
-      () => this.memory.set(url, resolved),
-    );
+    try {
+      await this.withDb(
+        async db => {
+          await this.writeRecord(db, url, stored, keepAge && !kept);
+          // The database holds the resource now: nothing stays in memory for it
+          this.kept.forget(id, url);
+        },
+        async () => {
+          this.kept.forget(id, url);
+          await this.memory.set(url, resolved);
+        },
+      );
+    } catch (error) {
+      // The resource is downloaded but cannot be saved (full disk...): warn
+      // once and keep it in memory for this page instead of losing it.
+      this.warnWriteFailed(error);
+      this.kept.put(url, { id, resource: resolved, savedAt: stored.savedAt });
+    }
+  }
+
+  /**
+   * Writes a record and the mapping from its fetch URL to its @id.
+   * When `keepAge` is set, the record is partial data merged into the cached
+   * one: the time the older data was saved is kept, so that a resource which
+   * is only referenced by a list does not become fresh again.
+   */
+  private async writeRecord(
+    db: IDBDatabase,
+    url: string,
+    stored: StoredResource,
+    keepAge: boolean,
+  ): Promise<void> {
+    const tx = db.transaction([RESOURCES_STORE, URL_TO_ID_STORE], 'readwrite');
+    const done = this.transactionDone(tx);
+    try {
+      const resources = tx.objectStore(RESOURCES_STORE);
+      if (keepAge) {
+        const previous = (await this.request(resources.get(stored.id))) as
+          | StoredResource
+          | undefined;
+        if (previous) stored.savedAt = previous.savedAt;
+      }
+
+      resources.put(stored);
+
+      // Put the URL → @id mapping
+      const mapping: StoredUrlMapping = { url, id: stored.id };
+      tx.objectStore(URL_TO_ID_STORE).put(mapping);
+    } catch (error) {
+      // Rejecting `done` must not surface as an unhandled rejection
+      await done.catch(() => undefined);
+      throw error;
+    }
+    await done;
   }
 
   /**
@@ -483,7 +623,9 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
     if (!isUrlOrRelativePath(url)) return;
     const existingId = await this.getIdByUrl(url);
     if (existingId) return;
-    await this.set(url, emptyResource);
+    // An empty resource is not a complete fetch of the resource: it must not
+    // make an older copy fresh again.
+    await this.set(url, emptyResource, { partial: true });
   }
 
   /**
@@ -524,7 +666,7 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    */
   async getIdByUrl(url: string): Promise<string | undefined> {
     return this.withDb(
-      db => this.getId(db, url),
+      async db => this.kept.url(url) ?? (await this.getId(db, url)),
       () => this.memory.getIdByUrl(url),
     );
   }
@@ -533,6 +675,7 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
    * Clears the entire cache and all URL-to-ID mappings.
    */
   async clear(): Promise<void> {
+    this.kept.clear();
     return this.withDb(
       async db => {
         const tx = db.transaction(
@@ -582,10 +725,16 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   async delete(idOrUrl: string): Promise<boolean> {
     return this.withDb(
       async db => {
+        const keptId = this.kept.find(idOrUrl)?.id ?? this.kept.url(idOrUrl);
         const record = await this.getRecord(db, idOrUrl);
-        const id = record ? idOrUrl : await this.getId(db, idOrUrl);
+        const id = keptId ?? (record ? idOrUrl : await this.getId(db, idOrUrl));
         if (!id) return false;
-        if (!record && !(await this.getRecord(db, id))) return false;
+
+        // The copy kept in memory goes with the one of the database
+        const kept = this.kept.remove(id);
+        const stored = record ?? (await this.getRecord(db, id));
+        if (!stored && !kept) return false;
+        if (!stored) return true;
 
         const tx = db.transaction(
           [RESOURCES_STORE, URL_TO_ID_STORE],

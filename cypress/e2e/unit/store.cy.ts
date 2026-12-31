@@ -27,6 +27,20 @@ const cacheManagers = [
   },
 ];
 
+/** Makes every write fail, like a full disk does, until the callback is called. */
+const failWrites = () => {
+  const original = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function put() {
+    throw new DOMException(
+      'The quota has been exceeded.',
+      'QuotaExceededError',
+    );
+  };
+  return () => {
+    IDBObjectStore.prototype.put = original;
+  };
+};
+
 // FIXME: Fix this tests suite
 for (const { name, createCache } of cacheManagers) {
   describe(`store with ${name}`, { testIsolation: false }, function () {
@@ -1056,6 +1070,180 @@ describe('LdpStore with an expiring persistent cache', () => {
       expect(await second.username).to.equal('admin');
       // The expired resource must not be merged into the fetched one
       expect(await second.email).to.be.undefined;
+    });
+
+    cy.get('@resource.all').should('have.length', 2);
+  });
+
+  it('keeps the age of old data when partial data is merged', () => {
+    const userId = '/examples/data/persistent/partial-user.jsonld';
+    const listId = '/examples/data/persistent/partial-list.jsonld';
+
+    cy.intercept('GET', `**${userId}`, {
+      body: {
+        '@context': context,
+        '@id': userId,
+        name: 'Old name',
+        nick: 'old nick',
+      },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('user');
+
+    // A list which only references the user with a part of its properties
+    cy.intercept('GET', `**${listId}`, {
+      body: {
+        '@context': context,
+        '@id': listId,
+        '@type': 'ldp:Container',
+        'ldp:contains': [{ '@id': userId, nick: 'new nick' }],
+      },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('list');
+
+    cy.wrap(null).then(async () => {
+      const store = newStore(1500);
+      await store.getData(userId, context);
+      expect(await store.getCacheStatus(userId)).to.equal('fresh');
+
+      // One second later, the list merges partial data into the cached user
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      await store.getData(listId, context);
+
+      // The item of the list must not become fresh again
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      expect(await store.getCacheStatus(userId)).to.equal('stale');
+
+      const user: any = await store.get(userId);
+      expect(await user.name).to.equal('Old name');
+      expect(await user.nick).to.equal('new nick');
+    });
+
+    cy.get('@user.all').should('have.length', 1);
+    cy.get('@list.all').should('have.length', 1);
+  });
+});
+
+describe('LdpStore with a persistent cache which cannot write', () => {
+  const context = {
+    '@vocab': 'https://cdn.startinblox.com/owl#',
+    ldp: 'http://www.w3.org/ns/ldp#',
+  };
+  const databaseName = 'LdpStoreWriteFailsDB';
+  const id = '/examples/data/persistent/write-fails.jsonld';
+  const newStore = () =>
+    new LdpStore({
+      cacheManager: new IndexedDBCacheManager({ databaseName }),
+    });
+
+  const respondWith = (body: object) =>
+    cy
+      .intercept('GET', `**${id}`, {
+        body: { '@context': context, '@id': id, ...body },
+        headers: { 'content-type': 'application/ld+json' },
+      })
+      .as('resource');
+
+  beforeEach(async () => {
+    await new IndexedDBCacheManager({ databaseName }).clearOnLogout();
+  });
+
+  it('returns the data it downloaded, and warns once', () => {
+    respondWith({ username: 'admin' });
+
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      const warnings: any[][] = [];
+      const originalWarn = console.warn;
+      console.warn = (...args: any[]) => {
+        warnings.push(args);
+      };
+      const restoreWrites = failWrites();
+
+      try {
+        const resource: any = await store.getData(id, context);
+        expect(resource, 'the downloaded resource').to.not.equal(null);
+        expect(await resource.username).to.equal('admin');
+        expect(resource.isFullResource()).to.equal(true);
+
+        // The resource kept in memory is served without downloading it again
+        const again: any = await store.getData(id, context);
+        expect(await again.username).to.equal('admin');
+
+        expect(await store.get(id)).to.not.equal(null);
+        expect(await store.cache.has(id)).to.be.true;
+        expect(await store.getCacheStatus(id)).to.equal('fresh');
+      } finally {
+        restoreWrites();
+        console.warn = originalWarn;
+      }
+
+      expect(warnings).to.have.length(1);
+    });
+
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('deletes and clears the resource it kept in memory', () => {
+    respondWith({ username: 'admin' });
+
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      const restoreWrites = failWrites();
+      try {
+        await store.getData(id, context);
+      } finally {
+        restoreWrites();
+      }
+      expect(await store.cache.has(id)).to.be.true;
+
+      expect(await store.cache.delete(id)).to.be.true;
+      expect(await store.cache.has(id)).to.be.false;
+      expect(await store.get(id)).to.equal(null);
+      expect(await store.getCacheStatus(id)).to.equal('missing');
+
+      const restoreAgain = failWrites();
+      try {
+        await store.getData(id, context);
+      } finally {
+        restoreAgain();
+      }
+      expect(await store.cache.has(id)).to.be.true;
+
+      await store.cache.clear();
+      expect(await store.cache.has(id)).to.be.false;
+      expect(await store.get(id)).to.equal(null);
+      expect(await store.getCacheStatus(id)).to.equal('missing');
+    });
+  });
+
+  it('writes the resource again when the cache accepts writes', () => {
+    respondWith({ username: 'admin' });
+
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      const restoreWrites = failWrites();
+      let kept: any;
+      try {
+        kept = await store.getData(id, context);
+      } finally {
+        restoreWrites();
+      }
+      expect(kept, 'the resource kept in memory').to.not.equal(null);
+
+      // The cache is writable again: the next fetch saves the resource
+      const resource: any = await store.getData(
+        id,
+        context,
+        '',
+        undefined,
+        true,
+      );
+      expect(await resource.username).to.equal('admin');
+
+      // A store which did not load the resource reads it from the database
+      const cached: any = await newStore().get(id);
+      expect(cached).to.not.equal(null);
+      expect(await cached.username).to.equal('admin');
     });
 
     cy.get('@resource.all').should('have.length', 2);

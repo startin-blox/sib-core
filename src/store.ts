@@ -4,7 +4,10 @@ import './polyfills.ts';
 // Import semantizer to make SEMANTIZER available globally
 import './libs/store/semantizer/semantizer.ts';
 
-import type { CacheEntryStatus } from './libs/store/cache/CacheManager.ts';
+import type {
+  CacheEntryStatus,
+  CacheSetOptions,
+} from './libs/store/cache/CacheManager.ts';
 import { IndexedDBCacheManager } from './libs/store/cache/IndexedDb.ts';
 import type { IndexedDBCacheManagerOptions } from './libs/store/cache/IndexedDb.ts';
 import { base_context as baseContext } from './libs/store/impl/ldp/LdpStore.ts';
@@ -68,6 +71,7 @@ export {
 // Types & interfaces (compile-time only, for TypeScript consumers)
 export type {
   CacheEntryStatus,
+  CacheSetOptions,
   ConjunctionQueryOptions,
   Container,
   GetDataArgs,

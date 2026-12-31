@@ -746,6 +746,8 @@ Each resource is saved with the time it was saved. `cache.getStatus(ref)` tells 
 | `stale` | Still stored, but older than `maxAge`: `store.getData(id)` fetches it again instead of serving it, and does not merge it into the fetched resource. `cache.get(ref)` still returns it. |
 | `missing` | Not in the cache. |
 
+Only a complete fetch of a resource makes it fresh again. When a resource which is already cached is completed with partial data — an item referenced by a list, for instance — the time of the older data is kept: a list which is loaded often does not keep its items from expiring.
+
 #### Users and logout
 
 A persistent cache survives logouts: with a single database name, the next user of the same browser would read the data cached for the previous one. **An application with a login must use one `databaseName` per user** (for instance a name built from the identifier of the user), and clear the cache when the user logs out:
@@ -759,6 +761,10 @@ await cache.clearOnLogout();
 #### When IndexedDB cannot be used
 
 If `indexedDB` is unavailable (private browsing, storage disabled) or if the database refuses to open (full disk, another tab blocking it), the manager logs a single warning and keeps working with an in-memory cache: the resources are not persisted anymore, but no operation throws.
+
+#### When a resource cannot be saved
+
+The database may open and refuse a write, a full disk for instance. `set()` then logs a single warning and keeps the resource in memory for the page: `store.getData(id)` returns the data it downloaded instead of `null`, and does not download it again. A resource kept this way replaces the older copy which is still in the database, and `get`, `has`, `getStatus`, `delete` and `clear` see it. A later write which succeeds stores the resource in the database again and nothing stays in memory for it.
 
 #### Version change from another tab
 
