@@ -9,10 +9,17 @@
   </head>
 
   <script type="module">
-    import { IndexedDBCacheManager, sibStore } from '../dist/store.js';
+    import {
+      IndexedDBCacheManager,
+      StoreService,
+      StoreType,
+    } from '../dist/store.js';
 
-    // Set the cache before the components are loaded and request their data
-    sibStore.cache = new IndexedDBCacheManager();
+    // Choose the cache before the components are loaded and request their data
+    StoreService.init({
+      type: StoreType.LDP,
+      options: { cacheManager: new IndexedDBCacheManager() },
+    });
     await import('../dist/index.js');
   </script>
 

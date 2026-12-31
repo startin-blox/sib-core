@@ -1249,3 +1249,119 @@ describe('LdpStore with a persistent cache which cannot write', () => {
     cy.get('@resource.all').should('have.length', 2);
   });
 });
+
+describe('choosing the cache of the default store with the built package', () => {
+  const databaseName = 'StoreServiceInitDB';
+  const context = {
+    '@vocab': 'https://cdn.startinblox.com/owl#',
+    ldp: 'http://www.w3.org/ns/ldp#',
+  };
+  const id = '/examples/data/persistent/store-service-init.jsonld';
+
+  beforeEach(async () => {
+    await new IndexedDBCacheManager({ databaseName }).clearOnLogout();
+  });
+
+  /** Both entries of the built package, loaded in the window of the application. */
+  const loadPackage = async (win: any) => {
+    await win.eval("import('/dist/index.js')");
+    return win.eval("import('/dist/store.js')");
+  };
+
+  /** Warnings of the application window while the callback runs. */
+  const warningsOf = (win: any, run: () => void) => {
+    const warnings: string[] = [];
+    const original = win.console.warn;
+    win.console.warn = (...args: any[]) => warnings.push(args.join(' '));
+    try {
+      run();
+    } finally {
+      win.console.warn = original;
+    }
+    return warnings;
+  };
+
+  it('applies the cache given to init before any data is requested', () => {
+    cy.intercept('GET', `**${id}`, {
+      body: { '@context': context, '@id': id, username: 'admin' },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('resource');
+
+    cy.visit('/examples/e2e/store.html');
+
+    cy.window().then(async (win: any) => {
+      const {
+        StoreService,
+        StoreType,
+        IndexedDBCacheManager: Cache,
+      } = await loadPackage(win);
+
+      const warnings = warningsOf(win, () =>
+        StoreService.init({
+          type: StoreType.LDP,
+          options: { cacheManager: new Cache({ databaseName }) },
+        }),
+      );
+
+      const store = StoreService.getInstance();
+      expect(store).to.equal(win.sibStore);
+      expect(store.cache.constructor.name).to.equal('IndexedDBCacheManager');
+      expect(warnings).to.have.length(0);
+
+      // The data requested afterwards is saved in the chosen cache
+      const resource: any = await store.getData(id, context);
+      expect(await resource.username).to.equal('admin');
+      expect(await new IndexedDBCacheManager({ databaseName }).has(id)).to.be
+        .true;
+    });
+
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('warns instead of replacing the cache of a store which loaded data', () => {
+    cy.intercept('GET', `**${id}`, {
+      body: { '@context': context, '@id': id, username: 'admin' },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('resource');
+
+    cy.visit('/examples/e2e/store.html');
+
+    cy.window().then(async (win: any) => {
+      const {
+        StoreService,
+        StoreType,
+        IndexedDBCacheManager: Cache,
+      } = await loadPackage(win);
+      const store = StoreService.getInstance();
+
+      // The application requested data before calling init
+      await store.getData(id, context);
+
+      const warnings = warningsOf(win, () =>
+        StoreService.init({
+          type: StoreType.LDP,
+          options: { cacheManager: new Cache({ databaseName }) },
+        }),
+      );
+
+      expect(store.cache.constructor.name).to.equal('InMemoryCacheManager');
+      // Nothing which was loaded is lost
+      expect(await store.get(id)).to.not.equal(null);
+      expect(warnings).to.have.length(1);
+      expect(warnings[0]).to.contain('did not apply cacheManager');
+    });
+
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('keeps the in-memory cache when init is never called', () => {
+    cy.visit('/examples/e2e/store.html');
+
+    cy.window().then(async (win: any) => {
+      await loadPackage(win);
+      expect(win.sibStore.cache.constructor.name).to.equal(
+        'InMemoryCacheManager',
+      );
+    });
+  });
+});
