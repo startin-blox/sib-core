@@ -28,7 +28,11 @@ git diff --cached --quiet || git commit -q --no-verify -m "chore: uncommitted ag
 jq -rs '[.[] | select(.type == "text") | .part.text] | last // "The agent left no summary."' "$OUT/events.jsonl" > "$OUT/summary.md"
 cost=$(jq -s '[.[] | select(.type == "step_finish") | .part.cost // 0] | add // 0' "$OUT/events.jsonl")
 steps=$(jq -s '[.[] | select(.type == "step_finish")] | length' "$OUT/events.jsonl")
+# At its own step limit OpenCode asks the model for a summary and reports success, so count the steps here.
+soft=$(jq .agent.build.steps "$HERE/opencode.json")
+finished=true
+if [ "$status" != 0 ] || [ "$steps" -ge "$soft" ]; then finished=false; fi
 commits=$(git rev-list --count "$base..HEAD")
 [ "$commits" -gt 0 ] && git bundle create -q "$OUT/work.bundle" "$base..agent-work"
 jq -n --argjson issue "$number" --arg model "$MODEL" --arg base "$base" --argjson cost "$cost" --argjson steps "$steps" \
-  --argjson commits "$commits" --argjson exit "$status" '$ARGS.named' | tee "$OUT/result.json"
+  --argjson commits "$commits" --argjson exit "$status" --argjson finished "$finished" '$ARGS.named' | tee "$OUT/result.json"
