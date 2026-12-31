@@ -1,4 +1,4 @@
-import { toOptionValue, valueKey } from './storedValues.ts';
+import { toOptionValue, valueKey, withStoredValues } from './storedValues.ts';
 
 const FormDropdownMixin = {
   name: 'form-dropdown-mixin',
@@ -67,15 +67,15 @@ const FormDropdownMixin = {
         ? toOptionValue(this, this.value)
         : selected;
     }
-    if (!this.dataHolder) return ''; // no value
-
     // multiple select
     const options = Array.from(
       this.element.querySelectorAll('option'),
     ) as HTMLOptionElement[];
-    return options
-      .filter(el => el.selected)
-      .map(el => (el.value ? JSON.parse(el.value) : null));
+    return withStoredValues(
+      this,
+      options.map(el => el.value),
+      options.filter(el => el.selected).map(el => el.value),
+    );
   },
   /** True if the stored value has no option and the user did not replace it */
   isStoredValueKept(): boolean {

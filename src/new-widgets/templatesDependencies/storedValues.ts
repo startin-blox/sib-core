@@ -23,3 +23,38 @@ export function toOptionValue(widget: any, stored: any): string {
     (widget.optionValue?.includes('@id') || isUrlOrRelativePath(key));
   return isResource ? `{"@id": "${key}"}` : key;
 }
+
+/**
+ * Selected values of a multiple field, plus the stored ones which have no
+ * option: the user cannot have removed those
+ */
+export function withStoredValues(
+  widget: any,
+  options: string[],
+  selected: string[],
+): any[] {
+  const available = new Set(options.filter(o => o !== '').map(valueKey));
+  const chosen = new Set(selected.map(valueKey));
+  const stored: string[] = [widget.listAttributes.values]
+    .flat()
+    .filter(value => value != null && value !== '')
+    .map(value => toOptionValue(widget, value));
+  const isMissing = (value: string) => !available.has(valueKey(value));
+  let values = selected;
+  if (stored.some(isMissing)) {
+    // stored order first, then the values added by the user
+    const storedKeys = new Set(stored.map(valueKey));
+    values = [
+      ...stored.filter(v => isMissing(v) || chosen.has(valueKey(v))),
+      ...selected.filter(v => !storedKeys.has(valueKey(v))),
+    ];
+  }
+  return values.map(value => {
+    if (!value) return null;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  });
+}
