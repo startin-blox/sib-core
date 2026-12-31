@@ -1,7 +1,10 @@
 import jsonld from 'jsonld';
 import * as JSONLDContextParser from 'jsonld-context-parser';
 import PubSub from 'pubsub-js';
-import { AuthFetchResolver } from '../../auth/AuthFetchResolver.ts';
+import {
+  AuthFetchResolver,
+  DEFAULT_AUTH_SELECTORS,
+} from '../../auth/AuthFetchResolver.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
 import { appendServerSearchToIri } from '../../shared/options/server-search.ts';
 import type { IStore, Resource } from '../../shared/types.ts';
@@ -116,8 +119,10 @@ export class LdpStore implements IStore<Resource> {
   contextParser: JSONLDContextParser.ContextParser;
   private searchProvider: SearchProvider;
   private cleanupAuth?: () => void;
+  private _session?: Promise<any>;
 
   constructor(private storeOptions: StoreOptions) {
+    this._session = this.storeOptions.session;
     this.cache = this.storeOptions.cacheManager ?? new InMemoryCacheManager();
     this.subscriptionIndex = new Map();
     this.subscriptionVirtualContainersIndex = new Map();
@@ -168,6 +173,36 @@ export class LdpStore implements IStore<Resource> {
       detail: { store: this },
     });
     window.dispatchEvent(event);
+  }
+
+  /**
+   * Session of the auth element (sib-auth-oidc or sib-auth), looked up on each
+   * access so that an element defined or a login made later is taken into
+   * account. Undefined when there is no auth element.
+   */
+  get session(): Promise<any> | undefined {
+    if (this._session) return this._session;
+
+    const authElement = AuthFetchResolver.findAuthElement();
+    if (authElement) return Promise.resolve((authElement as any).session);
+
+    // In the DOM but not defined yet: wait for its definition
+    const pending = document.querySelector(DEFAULT_AUTH_SELECTORS.join());
+    if (!pending || customElements.get(pending.localName)) return undefined;
+    return customElements
+      .whenDefined(pending.localName)
+      .then(() => (pending as any).session);
+  }
+
+  set session(session: Promise<any> | undefined) {
+    this._session = session;
+  }
+
+  /**
+   * Return the user session information
+   */
+  async getSession() {
+    return await this.session;
   }
 
   /**
