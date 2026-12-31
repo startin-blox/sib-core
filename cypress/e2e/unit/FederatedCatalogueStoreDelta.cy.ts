@@ -1266,6 +1266,322 @@ describe('FederatedCatalogueStore - Delta Update Logic', () => {
     });
   });
 
+  describe('Delta Update - Deleted Items In The Container', () => {
+    const fc = (path: string) =>
+      `${mockConfig.endpoint?.replace(/\/$/, '')}${path}`;
+
+    const cachedItem = (id: string, name: string) => ({
+      '@id': id,
+      '@type': 'tems:Service',
+      name,
+    });
+
+    const cachedMetadata = (sdHash: string, resourceId: string) => ({
+      sdHash,
+      uploadDatetime: '2024-01-01T00:00:00Z',
+      statusDatetime: '2024-01-01T00:00:00Z',
+      cachedAt: Date.now(),
+      resourceId,
+    });
+
+    const listingItem = (
+      sdHash: string,
+      uploadDatetime = '2024-01-01T00:00:00Z',
+    ) => ({
+      meta: {
+        sdHash,
+        uploadDatetime,
+        statusDatetime: '2024-01-01T00:00:00Z',
+      },
+    });
+
+    const selfDescription = (id: string, title: string) => ({
+      verifiableCredential: {
+        issuanceDate: '2024-01-02T00:00:00Z',
+        expirationDate: '2024-12-31T23:59:59Z',
+        credentialSubject: {
+          '@id': id,
+          '@type': ['gax-trust-framework:ServiceOffering'],
+          'dcat:service': {
+            'dcterms:title': title,
+            'rdfs:comment': `${title} description`,
+            'dcat:keyword': [],
+            'dcat:endpointURL': 'https://example.com/service',
+          },
+          'gax-core:operatedBy': { '@id': 'did:example:provider' },
+        },
+      },
+      proof: {},
+    });
+
+    const names = (resource: any) =>
+      (resource?.['ldp:contains'] || []).map((item: any) => item.name);
+    const ids = (resource: any) =>
+      (resource?.['ldp:contains'] || []).map((item: any) => item['@id']);
+
+    const newStoreWithCache = (resource: any, items: any[]) => {
+      const newStore = new FederatedCatalogueStore(mockConfig);
+      const metadataManager = (newStore as any).metadataManager;
+      metadataManager.updateCache(resource, items);
+      return { store: newStore, metadataManager };
+    };
+
+    it('returns and saves a container without the deleted items', () => {
+      const { store: newStore, metadataManager } = newStoreWithCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            cachedItem('urn:uuid:keep', 'Kept Service'),
+            cachedItem('urn:uuid:changed', 'Old Version'),
+            cachedItem('urn:uuid:gone', 'Deleted Service'),
+          ],
+          permissions: ['view'],
+        },
+        [
+          cachedMetadata('hash-keep', 'urn:uuid:keep'),
+          cachedMetadata('hash-changed', 'urn:uuid:changed'),
+          cachedMetadata('hash-gone', 'urn:uuid:gone'),
+        ],
+      );
+
+      // keep is unchanged, changed has a newer version, new is added and gone
+      // is no longer listed.
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: {
+          items: [
+            listingItem('hash-keep'),
+            listingItem('hash-changed', '2024-01-02T00:00:00Z'),
+            listingItem('hash-new', '2024-01-02T00:00:00Z'),
+          ],
+        },
+      }).as('fcList');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-changed'), {
+        statusCode: 200,
+        body: selfDescription('urn:uuid:changed', 'New Version'),
+      }).as('fcSDChanged');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-new'), {
+        statusCode: 200,
+        body: selfDescription('urn:uuid:brand-new', 'Brand New'),
+      }).as('fcSDNew');
+
+      const resultPromise = newStore.getData({ targetType: 'tems:Service' });
+
+      cy.wait('@fcList');
+      cy.wait('@fcSDChanged');
+      cy.wait('@fcSDNew');
+
+      cy.wrap(resultPromise).then((result: any) => {
+        expect(names(result)).to.have.members([
+          'Kept Service',
+          'New Version',
+          'Brand New',
+        ]);
+        expect(names(result)).to.have.length(3);
+        expect(ids(result)).to.not.include('urn:uuid:gone');
+
+        // The same container is saved: the deleted item is gone from the cache
+        expect(ids(metadataManager.getResource())).to.have.members([
+          'urn:uuid:keep',
+          'urn:uuid:changed',
+          'urn:uuid:brand-new',
+        ]);
+
+        const knownHashes = metadataManager.getKnownHashes();
+        expect(knownHashes.has('hash-gone')).to.be.false;
+        expect(knownHashes.has('hash-new')).to.be.true;
+      });
+    });
+
+    it('keeps an item whose @id is still listed under another hash', () => {
+      const { store: newStore, metadataManager } = newStoreWithCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [cachedItem('urn:uuid:a', 'A Service')],
+          permissions: ['view'],
+        },
+        [cachedMetadata('hash-a', 'urn:uuid:a')],
+      );
+
+      // x1 and x2 are two versions of the same item, listed together.
+      let listCalls = 0;
+      cy.intercept('GET', fc('/self-descriptions'), req => {
+        listCalls++;
+        req.reply({
+          statusCode: 200,
+          body: {
+            items:
+              listCalls === 1
+                ? [
+                    listingItem('hash-a'),
+                    listingItem('hash-x1'),
+                    listingItem('hash-x2', '2024-01-02T00:00:00Z'),
+                  ]
+                : [
+                    listingItem('hash-a'),
+                    listingItem('hash-x2', '2024-01-02T00:00:00Z'),
+                  ],
+          },
+        });
+      }).as('fcList');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-x1'), {
+        statusCode: 200,
+        body: selfDescription('urn:uuid:x', 'Old X'),
+      }).as('fcSDX1');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-x2'), {
+        statusCode: 200,
+        body: selfDescription('urn:uuid:x', 'New X'),
+      }).as('fcSDX2');
+
+      cy.wrap(null).then(async () => {
+        const result = await newStore.getData({ targetType: 'tems:Service' });
+        expect(ids(result)).to.have.members(['urn:uuid:a', 'urn:uuid:x']);
+        // Only the new version of the item is kept
+        expect(names(result)).to.have.members(['A Service', 'New X']);
+        expect(
+          metadataManager.getKnownHashes().has('hash-x1'),
+          'x1 is still listed',
+        ).to.be.true;
+
+        // x1 is no longer listed, but x2 still has the same @id.
+        const nextResult = await newStore.getData({
+          targetType: 'tems:Service',
+        });
+        expect(ids(nextResult)).to.have.members(['urn:uuid:a', 'urn:uuid:x']);
+        expect(names(nextResult)).to.include('New X');
+
+        expect(
+          metadataManager.getKnownHashes().has('hash-x1'),
+          'x1 is not listed any more',
+        ).to.be.false;
+        expect(
+          ids(metadataManager.getResource()),
+          'the item is still saved',
+        ).to.have.members(['urn:uuid:a', 'urn:uuid:x']);
+      });
+    });
+
+    it('keeps the old items when a new or changed item cannot be fetched', () => {
+      const { store: newStore, metadataManager } = newStoreWithCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            cachedItem('urn:uuid:a', 'A Service'),
+            cachedItem('urn:uuid:x', 'Old X'),
+          ],
+          permissions: ['view'],
+        },
+        [
+          cachedMetadata('hash-a', 'urn:uuid:a'),
+          cachedMetadata('hash-x1', 'urn:uuid:x'),
+        ],
+      );
+
+      // The server replaced x1 with x2, which cannot be read at first.
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: {
+          items: [
+            listingItem('hash-a'),
+            listingItem('hash-x2', '2024-01-02T00:00:00Z'),
+          ],
+        },
+      }).as('fcList');
+
+      let sdCalls = 0;
+      cy.intercept('GET', fc('/self-descriptions/hash-x2'), req => {
+        sdCalls++;
+        if (sdCalls === 1) {
+          req.reply({ statusCode: 500, body: { error: 'Server error' } });
+        } else {
+          req.reply({
+            statusCode: 200,
+            body: selfDescription('urn:uuid:x', 'New X'),
+          });
+        }
+      }).as('fcSDX2');
+
+      cy.wrap(null).then(async () => {
+        const result = await newStore.getData({ targetType: 'tems:Service' });
+        expect(names(result)).to.have.members(['A Service', 'Old X']);
+
+        // Nothing was removed, the next update tries again
+        expect(metadataManager.getKnownHashes().has('hash-x1')).to.be.true;
+        expect(metadataManager.getKnownHashes().has('hash-x2')).to.be.false;
+        expect(names(metadataManager.getResource())).to.have.members([
+          'A Service',
+          'Old X',
+        ]);
+
+        const nextResult = await newStore.getData({
+          targetType: 'tems:Service',
+        });
+        expect(names(nextResult)).to.have.members(['A Service', 'New X']);
+
+        const knownHashes = metadataManager.getKnownHashes();
+        expect(knownHashes.has('hash-x1')).to.be.false;
+        expect(knownHashes.has('hash-x2')).to.be.true;
+      });
+    });
+
+    it('still returns the data when saving in the localStorage fails', () => {
+      const { store: newStore } = newStoreWithCache(
+        {
+          '@id': 'store://local.fc-httpsapiexamplecom-default/',
+          '@type': 'ldp:Container',
+          'ldp:contains': [
+            cachedItem('urn:uuid:keep', 'Kept Service'),
+            cachedItem('urn:uuid:gone', 'Deleted Service'),
+          ],
+          permissions: ['view'],
+        },
+        [
+          cachedMetadata('hash-keep', 'urn:uuid:keep'),
+          cachedMetadata('hash-gone', 'urn:uuid:gone'),
+        ],
+      );
+
+      cy.intercept('GET', fc('/self-descriptions'), {
+        statusCode: 200,
+        body: {
+          items: [
+            listingItem('hash-keep'),
+            listingItem('hash-new', '2024-01-02T00:00:00Z'),
+          ],
+        },
+      }).as('fcList');
+
+      cy.intercept('GET', fc('/self-descriptions/hash-new'), {
+        statusCode: 200,
+        body: selfDescription('urn:uuid:brand-new', 'Brand New'),
+      }).as('fcSDNew');
+
+      // A full localStorage: every write throws.
+      cy.stub(localStorage, 'setItem').callsFake(() => {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      });
+
+      const resultPromise = newStore.getData({ targetType: 'tems:Service' });
+
+      cy.wait('@fcList');
+      cy.wait('@fcSDNew');
+
+      cy.wrap(resultPromise).then((result: any) => {
+        expect(names(result)).to.have.members(['Kept Service', 'Brand New']);
+        expect(ids(result)).to.not.include('urn:uuid:gone');
+      });
+    });
+  });
+
   describe('Event Dispatching', () => {
     it('dispatches save event after delta update', () => {
       const fc = (path: string) =>

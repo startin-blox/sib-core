@@ -656,6 +656,79 @@ describe('LocalStorageCacheMetadataManager', () => {
     });
   });
 
+  describe('removeItems and the cached container', () => {
+    const item = (resourceId: string) => ({
+      resourceId,
+      uploadDatetime: '2024-01-01T00:00:00Z',
+      statusDatetime: '2024-01-01T00:00:00Z',
+      cachedAt: Date.now(),
+    });
+
+    const containedIds = (mgr: LocalStorageCacheMetadataManager) =>
+      (mgr.getResource()?.['ldp:contains'] || []).map(
+        (entry: any) => entry['@id'],
+      );
+
+    beforeEach(() => {
+      localStorage.clear();
+      manager = new LocalStorageCacheMetadataManager(testEndpoint, testTTL);
+      manager.updateCache(
+        {
+          '@id': 'test-container',
+          'ldp:contains': [
+            { '@id': 'urn:uuid:test-resource-1', name: 'One' },
+            { '@id': 'urn:uuid:test-resource-2', name: 'Two' },
+          ],
+        },
+        [
+          { ...item('urn:uuid:test-resource-1'), sdHash: 'hash1' },
+          { ...item('urn:uuid:test-resource-2'), sdHash: 'hash2' },
+        ],
+      );
+    });
+
+    it('removes the item of the deleted hash from the container', () => {
+      expect(manager.removeItems(['hash1'])).to.be.true;
+
+      expect(containedIds(manager)).to.deep.equal(['urn:uuid:test-resource-2']);
+      expect(manager.getCacheMetadata()?.items.has('hash1')).to.be.false;
+      expect(manager.getCacheMetadata()?.items.has('hash2')).to.be.true;
+    });
+
+    it('removes every item of the deleted hashes from the container', () => {
+      expect(manager.removeItems(['hash1', 'hash2'])).to.be.true;
+
+      expect(containedIds(manager)).to.deep.equal([]);
+    });
+
+    it('keeps an item when another hash still listed has its @id', () => {
+      // The server lists an old and a new version of the same item together.
+      manager.updateCache(manager.getResource(), [
+        { ...item('urn:uuid:test-resource-1'), sdHash: 'hash1-new-version' },
+      ]);
+
+      expect(manager.removeItems(['hash1'])).to.be.true;
+
+      expect(manager.getCacheMetadata()?.items.has('hash1')).to.be.false;
+      expect(manager.getCacheMetadata()?.items.has('hash1-new-version')).to.be
+        .true;
+      expect(containedIds(manager)).to.have.members([
+        'urn:uuid:test-resource-1',
+        'urn:uuid:test-resource-2',
+      ]);
+    });
+
+    it('removes an item when every hash with its @id is deleted', () => {
+      manager.updateCache(manager.getResource(), [
+        { ...item('urn:uuid:test-resource-1'), sdHash: 'hash1-new-version' },
+      ]);
+
+      expect(manager.removeItems(['hash1', 'hash1-new-version'])).to.be.true;
+
+      expect(containedIds(manager)).to.deep.equal(['urn:uuid:test-resource-2']);
+    });
+  });
+
   describe('clear', () => {
     it('removes cache metadata from localStorage', () => {
       manager.updateCache({ '@id': 'test-container', 'ldp:contains': [] }, [
