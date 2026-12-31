@@ -77,6 +77,33 @@ const captureWarnings = () => {
   return { warnings, restore };
 };
 
+/** Makes every write fail, like a full disk does, until the callback is called. */
+const failWrites = () => {
+  const original = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function put() {
+    throw new DOMException(
+      'The quota has been exceeded.',
+      'QuotaExceededError',
+    );
+  };
+  return () => {
+    IDBObjectStore.prototype.put = original;
+  };
+};
+
+/** Makes every transaction which writes abort, until the callback is called. */
+const abortWrites = () => {
+  const original = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function put(value: any) {
+    const request = original.call(this, value);
+    this.transaction.abort();
+    return request;
+  };
+  return () => {
+    IDBObjectStore.prototype.put = original;
+  };
+};
+
 describe('IndexedDBCacheManager', () => {
   let cache: IndexedDBCacheManager = new IndexedDBCacheManager();
 
@@ -486,5 +513,223 @@ describe('IndexedDBCacheManager', () => {
     }
 
     expect(warnings).to.have.length(1);
+  });
+
+  describe('when a write fails', () => {
+    const name = 'write-fails-db';
+    const newCache = () => new IndexedDBCacheManager({ databaseName: name });
+
+    beforeEach(async () => {
+      await newCache().clear();
+    });
+
+    it('should warn once and keep the resource in memory', async () => {
+      const cache = newCache();
+      const { warnings, restore } = captureWarnings();
+      const restoreWrites = failWrites();
+
+      try {
+        await cache.set('/a', { '@id': 'urn:a', name: 'A' } as any);
+        await cache.set('/b', { '@id': 'urn:b', name: 'B' } as any);
+      } finally {
+        restoreWrites();
+        restore();
+      }
+
+      expect(warnings).to.have.length(1);
+
+      // The resources are not in the database, but they must stay usable
+      const resource = { '@id': 'urn:a', name: 'A' };
+      expect(await cache.get('/a')).to.deep.equal(resource);
+      expect(await cache.get('urn:a')).to.deep.equal(resource);
+      expect(await cache.getById('urn:a')).to.deep.equal(resource);
+      expect(await cache.getByUrl('/a')).to.deep.equal(resource);
+      expect(await cache.getIdByUrl('/a')).to.equal('urn:a');
+      expect(await cache.has('/a')).to.be.true;
+      expect(await cache.has('urn:a')).to.be.true;
+      expect(await cache.getStatus('/a')).to.equal('fresh');
+      expect(await cache.getStatus('urn:a')).to.equal('fresh');
+      expect(await cache.length()).to.equal(2);
+
+      expect(await readRecord(name, 'urn:a')).to.be.undefined;
+    });
+
+    it('should keep the resource in memory when the transaction aborts', async () => {
+      const cache = newCache();
+      const { warnings, restore } = captureWarnings();
+      const restoreWrites = abortWrites();
+
+      try {
+        await cache.set('/a', { '@id': 'urn:a', name: 'A' } as any);
+      } finally {
+        restoreWrites();
+        restore();
+      }
+
+      expect(warnings).to.have.length(1);
+      expect(await cache.get('/a')).to.deep.equal({
+        '@id': 'urn:a',
+        name: 'A',
+      });
+      expect(await readRecord(name, 'urn:a')).to.be.undefined;
+    });
+
+    it('should replace the copy which is still in the database', async () => {
+      const cache = newCache();
+      await cache.set('/a', { '@id': 'urn:a', name: 'old' } as any);
+
+      const { warnings, restore } = captureWarnings();
+      const restoreWrites = failWrites();
+      try {
+        await cache.set('/a', { '@id': 'urn:a', name: 'new' } as any);
+      } finally {
+        restoreWrites();
+        restore();
+      }
+
+      expect(warnings).to.have.length(1);
+      const resource = { '@id': 'urn:a', name: 'new' };
+      expect(await cache.get('/a')).to.deep.equal(resource);
+      expect(await cache.getById('urn:a')).to.deep.equal(resource);
+      expect(await cache.getByUrl('/a')).to.deep.equal(resource);
+      expect(await cache.has('/a')).to.be.true;
+      expect(await cache.getStatus('/a')).to.equal('fresh');
+      // The older copy is counted once
+      expect(await cache.length()).to.equal(1);
+
+      const record = await readRecord(name, 'urn:a');
+      expect(record.resource).to.deep.equal({ '@id': 'urn:a', name: 'old' });
+    });
+
+    it('should delete and clear the resource kept in memory', async () => {
+      const cache = newCache();
+      await cache.set('/a', { '@id': 'urn:a', name: 'old' } as any);
+
+      const { warnings, restore } = captureWarnings();
+      const restoreWrites = failWrites();
+      try {
+        await cache.set('/a', { '@id': 'urn:a', name: 'new' } as any);
+        await cache.set('/b', { '@id': 'urn:b', name: 'B' } as any);
+      } finally {
+        restoreWrites();
+        restore();
+      }
+      expect(warnings).to.have.length(1);
+
+      // The copy of the database goes with the one kept in memory
+      expect(await cache.delete('/a')).to.be.true;
+      expect(await cache.get('/a')).to.be.undefined;
+      expect(await cache.get('urn:a')).to.be.undefined;
+      expect(await cache.getById('urn:a')).to.be.undefined;
+      expect(await cache.has('/a')).to.be.false;
+      expect(await cache.getStatus('/a')).to.equal('missing');
+      expect(await readRecord(name, 'urn:a')).to.be.undefined;
+      expect(await cache.delete('urn:a')).to.be.false;
+
+      await cache.clear();
+      expect(await cache.get('/b')).to.be.undefined;
+      expect(await cache.has('urn:b')).to.be.false;
+      expect(await cache.length()).to.equal(0);
+    });
+
+    it('should write the resource again when the database accepts writes', async () => {
+      const cache = newCache();
+      const { warnings, restore } = captureWarnings();
+      const restoreWrites = failWrites();
+      try {
+        await cache.set('/a', { '@id': 'urn:a', name: 'first' } as any);
+      } finally {
+        restoreWrites();
+        restore();
+      }
+      expect(warnings).to.have.length(1);
+
+      await cache.set('/a', { '@id': 'urn:a', name: 'second' } as any);
+
+      // Nothing stays in memory: the database holds the resource again
+      const record = await readRecord(name, 'urn:a');
+      expect(record.resource).to.deep.equal({ '@id': 'urn:a', name: 'second' });
+      expect(await newCache().get('/a')).to.deep.equal({
+        '@id': 'urn:a',
+        name: 'second',
+      });
+    });
+  });
+
+  it('should keep the time of the older data when partial data is merged', async () => {
+    const name = 'partial-db';
+    const cache = new IndexedDBCacheManager({
+      databaseName: name,
+      maxAge: 60000,
+    });
+    await cache.clear();
+
+    const savedAt = Date.now() - 120000;
+    await writeRecord(name, {
+      id: '/u/1/',
+      resource: { '@id': '/u/1/', name: 'Old name', nick: 'old-nick' },
+      savedAt,
+    });
+    expect(await cache.getStatus('/u/1/')).to.equal('stale');
+
+    // Partial data merged into the cached resource: it must not become fresh
+    await cache.set(
+      '/u/1/',
+      { '@id': '/u/1/', name: 'Old name', nick: 'new-nick' } as any,
+      { partial: true },
+    );
+
+    expect((await readRecord(name, '/u/1/')).savedAt).to.equal(savedAt);
+    expect(await cache.getStatus('/u/1/')).to.equal('stale');
+    expect(await cache.get('/u/1/')).to.deep.equal({
+      '@id': '/u/1/',
+      name: 'Old name',
+      nick: 'new-nick',
+    });
+
+    // Only a complete fetch of the resource makes it fresh again
+    await cache.set('/u/1/', { '@id': '/u/1/', name: 'New name' } as any);
+
+    expect((await readRecord(name, '/u/1/')).savedAt).to.be.above(savedAt);
+    expect(await cache.getStatus('/u/1/')).to.equal('fresh');
+  });
+
+  it('should keep the time of the older data when the write of partial data fails', async () => {
+    const name = 'partial-fails-db';
+    const cache = new IndexedDBCacheManager({
+      databaseName: name,
+      maxAge: 60000,
+    });
+    await cache.clear();
+
+    const savedAt = Date.now() - 120000;
+    await writeRecord(name, {
+      id: '/u/1/',
+      resource: { '@id': '/u/1/', name: 'Old name' },
+      savedAt,
+    });
+    expect(await cache.getStatus('/u/1/')).to.equal('stale');
+
+    const { warnings, restore } = captureWarnings();
+    const restoreWrites = failWrites();
+    try {
+      await cache.set(
+        '/u/1/',
+        { '@id': '/u/1/', name: 'Old name', nick: 'nick' } as any,
+        { partial: true },
+      );
+    } finally {
+      restoreWrites();
+      restore();
+    }
+
+    expect(warnings).to.have.length(1);
+    // The copy kept in memory must not be fresher than the data it completes
+    expect(await cache.getStatus('/u/1/')).to.equal('stale');
+    expect(await cache.get('/u/1/')).to.deep.equal({
+      '@id': '/u/1/',
+      name: 'Old name',
+      nick: 'nick',
+    });
   });
 });

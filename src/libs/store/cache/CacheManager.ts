@@ -6,6 +6,17 @@ import type { Resource } from '../shared/types.ts';
  */
 export type CacheEntryStatus = 'fresh' | 'stale' | 'missing';
 
+export interface CacheSetOptions {
+  /**
+   * The resource written is partial data merged into the one which is cached:
+   * an implementation which records when a resource was saved must keep the
+   * time of the older data, so that a resource which is only referenced by a
+   * list does not become fresh again. Only a complete fetch of the resource
+   * itself, written without this option, makes it fresh again.
+   */
+  partial?: boolean;
+}
+
 export interface CacheManagerInterface {
   /**
    * Look up a resource by the URL it was fetched from.
@@ -31,7 +42,11 @@ export interface CacheManagerInterface {
    * The implementer must also record URL→@id internally so that future
    * lookups by URL work.
    */
-  set(url: string, resource: Resource): Promise<void>;
+  set(
+    url: string,
+    resource: Resource,
+    options?: CacheSetOptions,
+  ): Promise<void>;
 
   /**
    * “Link” a URL to a Resource that already has an @id, without re‐writing
