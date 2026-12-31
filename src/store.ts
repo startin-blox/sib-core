@@ -4,6 +4,7 @@ import './polyfills.ts';
 // Import semantizer to make SEMANTIZER available globally
 import './libs/store/semantizer/semantizer.ts';
 
+import { IndexedDBCacheManager } from './libs/store/cache/IndexedDb.ts';
 import { base_context as baseContext } from './libs/store/impl/ldp/LdpStore.ts';
 
 import {
@@ -50,6 +51,7 @@ if (!window.sibStore) {
 }
 
 export {
+  IndexedDBCacheManager,
   semantizer as SEMANTIZER,
   StoreService,
   StoreType,
