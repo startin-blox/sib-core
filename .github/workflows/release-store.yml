@@ -1,0 +1,57 @@
+# Publishes @startinblox/store to npm. Started by hand; without `publish` it only builds the package.
+# Setup: .github/store/RELEASING.md
+name: Release store
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, such as 0.1.0
+        required: true
+      publish:
+        description: Publish to npm (otherwise only build the package)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release-store
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require CI to have passed on this commit
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+          [ "$passed" -gt 0 ] || { echo "::error::CI has not passed on $GITHUB_SHA"; exit 1; }
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm ci
+        env: { CYPRESS_INSTALL_BINARY: '0' }
+      - run: npm run build
+      - run: node .github/store/pack.mjs "$VERSION"
+        env: { VERSION: '${{ inputs.version }}' }
+      - run: npm pack ./store-package
+      - uses: actions/upload-artifact@v7
+        with: { name: store-package, path: 'startinblox-store-*.tgz', if-no-files-found: error }
+  publish:
+    needs: package
+    if: inputs.publish && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write # npm trusted publishing: no token is stored
+    steps:
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, registry-url: 'https://registry.npmjs.org', package-manager-cache: false }
+      - uses: actions/download-artifact@v8
+        with: { name: store-package }
+      - run: npm publish ./startinblox-store-*.tgz --access public --tag "$TAG"
+        env: { TAG: "${{ contains(inputs.version, '-') && 'next' || 'latest' }}" }
