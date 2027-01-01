@@ -9,6 +9,7 @@ import type {
   Quad,
 } from '@semantizer/types';
 import { LoaderBase } from '@semantizer/util-loader-base';
+import { contextDocumentLoader } from '../contexts/index.ts';
 import { StoreService } from '../storeService.ts';
 
 export default class IndexLoader extends LoaderBase implements Loader {
@@ -64,7 +65,9 @@ export default class IndexLoader extends LoaderBase implements Loader {
         input.push(null);
       },
     });
-    const parserJsonld = new ParserJsonld();
+    const parserJsonld = new ParserJsonld({
+      documentLoader: contextDocumentLoader,
+    });
     const quads = parserJsonld.import(input);
     const resDataset = datasetFactory.dataset();
 

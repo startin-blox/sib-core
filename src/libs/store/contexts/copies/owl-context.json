@@ -1,0 +1,64 @@
+{
+  "@context": {
+    "@vocab": "https://cdn.startinblox.com/owl#",
+    "foaf": "http://xmlns.com/foaf/0.1/",
+    "doap": "http://usefulinc.com/ns/doap#",
+    "ldp": "http://www.w3.org/ns/ldp#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "geo": "http://www.w3.org/2003/01/geo/wgs84_pos#",
+    "acl": "http://www.w3.org/ns/auth/acl#",
+    "hd": "http://cdn.startinblox.com/owl/ttl/vocab.ttl#",
+    "sib": "https://cdn.startinblox.com/owl#",
+    "idx": "https://ns.inria.fr/idx/terms#",
+    "solid": "http://www.w3.org/ns/solid/terms#",
+    "pim": "http://www.w3.org/ns/pim/space#",
+    "stat": "http://www.w3.org/ns/posix/stat#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "dcat": "https://www.w3.org/ns/dcat3.jsonld#",
+    "sh": "http://www.w3.org/ns/shacl#",
+    "foaf:primaryTopic": {
+      "@type": "@id"
+    },
+    "solid:publicTypeIndex": {
+      "@type": "@id"
+    },
+    "solid:forClass": {
+      "@type": "@id"
+    },
+    "solid:instance": {
+      "@type": "@id"
+    },
+    "solid:instanceContainer": {
+      "@type": "@id"
+    },
+    "sh:path": {
+      "@type": "@id"
+    },
+    "sh:property": {
+      "@type": "@id"
+    },
+    "idx:hasShape": {
+      "@type": "@id"
+    },
+    "idx:hasSubIndex": {
+      "@type": "@id"
+    },
+    "idx:hasTarget": {
+      "@type": "@id"
+    },
+    "name": "rdfs:label",
+    "deadline": "xsd:dateTime",
+    "lat": "geo:lat",
+    "lng": "geo:long",
+    "jabberID": "foaf:jabberID",
+    "permissions": "acl:accessControl",
+    "mode": "acl:mode",
+    "view": "acl:Read",
+    "change": "acl:Write",
+    "add": "acl:Append",
+    "delete": "acl:Delete",
+    "control": "acl:Control"
+  }
+}

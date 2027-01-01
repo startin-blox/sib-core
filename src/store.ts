@@ -12,6 +12,7 @@ import type {
 } from './libs/store/cache/CacheManager.ts';
 import { IndexedDBCacheManager } from './libs/store/cache/IndexedDb.ts';
 import type { IndexedDBCacheManagerOptions } from './libs/store/cache/IndexedDb.ts';
+import { registerContext } from './libs/store/contexts/index.ts';
 import { base_context as baseContext } from './libs/store/impl/ldp/LdpStore.ts';
 
 import {
@@ -50,6 +51,7 @@ window.sib.store = {
   hasQueryIndex,
   hasSetLocalData,
   hasQueryIndexConjunction,
+  registerContext,
 };
 
 // Keep backward compatibility
