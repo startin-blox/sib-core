@@ -382,7 +382,9 @@ export class CustomGetter {
   /**
    * Return value depending of the current language
    * @param value
-   * @returns
+   * @returns the value of a literal. For texts in several languages: the ones
+   * of the language of the store, else the English ones, else the ones of the
+   * first language. A list if there are several of them.
    */
   getLiteralValue(value: any): string | string[] | null {
     if (typeof value !== 'object' || value === null) return value;
@@ -391,18 +393,29 @@ export class CustomGetter {
     if ('@value' in value) return value['@value']; // 1 language
     if (!Array.isArray(value)) return value;
     if (value.length === 0) return null;
-    if (!Array.isArray(value[0])) return value;
+    // Resources, plain texts and mixed lists are kept as they are
+    const isText = (v: any) =>
+      typeof v?.['@value'] === 'string' && typeof v['@language'] === 'string';
+    if (!value.every(isText)) return value;
 
-    // multiple languages
-    const ln = this.#store._getLanguage();
-    let translatedValue = value.find(
-      v => v['@language'] && v['@language'] === ln,
-    ); // find current language
-    if (!translatedValue)
-      translatedValue = value.find(
-        v => v['@language'] && v['@language'] === 'en',
-      ); // default to en
-    return translatedValue?.['@value'] ?? null; // return value when no translated value is found
+    // multiple languages. Language tags are case insensitive
+    const tags: string[] = value.map(v => v['@language'].toLowerCase());
+    const primary = (tag: string) => tag.split('-')[0];
+    // Tag of the list for a language: itself, else without region, else with one
+    const findTag = (language: string) => {
+      const ln = language.toLowerCase();
+      return (
+        tags.find(tag => tag === ln) ??
+        tags.find(tag => tag === primary(ln)) ??
+        tags.find(tag => primary(tag) === primary(ln))
+      );
+    };
+    const chosen =
+      findTag(this.#store._getLanguage()) ?? findTag('en') ?? tags[0];
+    const texts: string[] = value
+      .filter((_, i) => tags[i] === chosen)
+      .map(v => v['@value']);
+    return texts.length === 1 ? texts[0] : texts;
   }
 
   /**
