@@ -1,6 +1,7 @@
 const DIST_IMPORTS = [
   '@startinblox/core/dist/store.js',
   '@startinblox/core/dist/index.js',
+  '@startinblox/core/prompt-search',
 ];
 
 describe('package dist imports', () => {
