@@ -29,8 +29,12 @@ describe(
       cy.intercept('GET', `${DATA}/titles/cas.jsonld`).as('casIndex');
       cy.get('#index-search [name="tc:title"] input').type('cas');
       cy.get('#index-search form').submit();
-      cy.wait('@casIndex');
-      cy.get('#index-search-loader').should('have.attr', 'hidden');
+      // Two levels of indexes are read and validated first: slow on a busy machine.
+      cy.wait('@casIndex', { timeout: 20000 });
+      cy.get('#index-search-loader', { timeout: 20000 }).should(
+        'have.attr',
+        'hidden',
+      );
     });
 
     it('leaves the loading state when the index is missing', () => {
