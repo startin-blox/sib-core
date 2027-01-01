@@ -1263,9 +1263,11 @@ export class LdpStore implements IStore<Resource> {
     resourceId: string,
     subscriberId: string,
   ) {
-    index.set(resourceId, [
-      ...new Set([...(index.get(resourceId) || []), subscriberId]),
-    ]);
+    // The list is not copied: many resources can link to the same one
+    const subscribers = index.get(resourceId);
+    if (!subscribers) index.set(resourceId, [subscriberId]);
+    else if (!subscribers.includes(subscriberId))
+      subscribers.push(subscriberId);
   }
 
   /** Save a link in the cache, when it is able to keep it after a reload */
