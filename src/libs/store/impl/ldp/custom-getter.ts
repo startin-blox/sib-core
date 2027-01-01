@@ -136,10 +136,11 @@ export class CustomGetter {
     // My goal is to be able to solve user['circles.ldp:contains'] on the fly
     // If we do not check the url protocol, then it is considered valid
     // No exception is thrown to find it out: it would cost on each property read
-    if (!URL.canParse(path) || !new URL(path).protocol.startsWith('http'))
+    if (typeof path !== 'string' || !/^https?:/i.test(path))
       return this.#getFromPath(path);
 
     try {
+      new URL(path); // throws when it is not valid
       // If the path is a HTTP-scheme based URL, we need to fetch the resource directly
       let resources = await this.getList(path);
       if (!resources || (Array.isArray(resources) && resources.length === 0))
