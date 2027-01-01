@@ -395,7 +395,7 @@ describe('a resource read outside of the store', () => {
   });
 
   it('refuses an address which is not a URL', () => {
-    cy.wrap(null).then(async () => {
+    cy.wrap(null).then(() => {
       const resource = resourceOf({ '@id': `${root}/direct` });
 
       expect(resource._isResolvableAsRdf('http://[')).to.equal(false);
