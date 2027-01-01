@@ -536,6 +536,7 @@ export class LdpStore implements IStore<Resource> {
       resources['@id'],
       clientContext,
       parentContext,
+      this,
     );
     await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
     const flattenedResources: any = await jsonld.flatten(resources, undefined, {
@@ -585,6 +586,7 @@ export class LdpStore implements IStore<Resource> {
         parentId,
         serverPagination,
         serverSearch,
+        this,
       ).getProxy();
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
@@ -885,7 +887,7 @@ export class LdpStore implements IStore<Resource> {
     let proxy = proxies.get(cached);
     if (!proxy) {
       const customGetter = await this.initGetter();
-      proxy = proxies.get(cached) ?? customGetter.fromCacheData(cached);
+      proxy = proxies.get(cached) ?? customGetter.fromCacheData(cached, this);
       proxies.set(cached, proxy);
     }
     return proxy;
