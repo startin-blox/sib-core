@@ -20,5 +20,5 @@ await sibStore.patch({ name: 'Ada' }, 'https://example.org/users/1/');
 ```
 
 - Requests are authenticated when the page has a `<sib-auth>` or `<sib-auth-oidc>` element.
-- Do not load this package and `@startinblox/core` in the same page: use `@startinblox/core/store` there.
+- Do not load this package and `@startinblox/core` in the same page: import the store from `@startinblox/core` there. With 2.0.6, the version on npm: `import { store } from '@startinblox/core/dist/store.js'`.
 - [Documentation](https://github.com/startin-blox/sib-core/blob/master/docs/store.md). Replace `@startinblox/core/store` with `@startinblox/store` in its examples.
