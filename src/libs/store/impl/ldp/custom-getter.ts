@@ -3,6 +3,7 @@ import {
   mergeContexts,
   normalizeContext,
 } from '../../../helpers.ts';
+import { platform } from '../../platform/index.ts';
 import type { Resource } from '../../shared/types.ts';
 import { StoreService } from '../../storeService.ts';
 const store = StoreService.getInstance();
@@ -542,7 +543,8 @@ export class CustomGetter {
   _isResolvableAsRdf(url: string): boolean {
     if (!url || url.startsWith('_:b')) return false;
     try {
-      const parsed = new URL(url, document.location.href);
+      // Only the path is read: any base will do when the platform has none
+      const parsed = new URL(url, platform.baseUrl || 'http://localhost/');
       const ext = parsed.pathname.split('.').pop()?.toLowerCase();
       if (ext && NON_RDF_EXTENSIONS.includes(ext)) return false;
       return true;

@@ -5,6 +5,8 @@
  * Tracks cache state, timestamps, hashes, and stores full resource data.
  */
 
+import { platform } from '../platform/index.ts';
+
 export interface CacheData {
   version: string;
   lastFetchTimestamp: number;
@@ -42,8 +44,8 @@ export class LocalStorageCacheMetadataManager {
       const endpointHash = this.endpoint.replace(/[^a-zA-Z0-9]/g, '');
       const oldKey = `fc-cache-meta-${endpointHash}`;
 
-      if (localStorage.getItem(oldKey)) {
-        localStorage.removeItem(oldKey);
+      if (platform.storage.getItem(oldKey)) {
+        platform.storage.removeItem(oldKey);
       }
     } catch (error) {
       console.warn(
@@ -67,7 +69,7 @@ export class LocalStorageCacheMetadataManager {
   getCacheData(): CacheData | null {
     try {
       const key = this.getStorageKey();
-      const data = localStorage.getItem(key);
+      const data = platform.storage.getItem(key);
 
       if (!data) {
         return null;
@@ -124,7 +126,7 @@ export class LocalStorageCacheMetadataManager {
         items: itemsObj,
       });
 
-      localStorage.setItem(key, data);
+      platform.storage.setItem(key, data);
       return true;
     } catch (error) {
       // localStorage quota exceeded or other error
@@ -286,7 +288,7 @@ export class LocalStorageCacheMetadataManager {
   clear(): boolean {
     try {
       const key = this.getStorageKey();
-      localStorage.removeItem(key);
+      platform.storage.removeItem(key);
       return true;
     } catch (error) {
       console.error('[LocalStorageCache] Error clearing cache data:', error);
