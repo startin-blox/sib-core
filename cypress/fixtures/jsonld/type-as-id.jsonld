@@ -1,0 +1,19 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "link": {
+      "@type": "@id"
+    },
+    "author": {
+      "@type": "@id"
+    }
+  },
+  "@id": "https://example.org/type-as-id/doc",
+  "@type": "Document",
+  "link": "https://example.org/type-as-id/target",
+  "author": [
+    "https://example.org/type-as-id/author-a",
+    "https://example.org/type-as-id/author-b"
+  ],
+  "other": "https://example.org/type-as-id/plain"
+}

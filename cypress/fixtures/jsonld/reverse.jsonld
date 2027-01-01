@@ -1,0 +1,17 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "name": "https://example.org/vocab#name",
+    "parentOf": {
+      "@reverse": "https://example.org/vocab#childOf"
+    }
+  },
+  "@id": "https://example.org/reverse/parent",
+  "@type": "Person",
+  "name": "Parent",
+  "parentOf": {
+    "@id": "https://example.org/reverse/child",
+    "@type": "Person",
+    "name": "Child"
+  }
+}

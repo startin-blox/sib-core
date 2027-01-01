@@ -1,4 +1,3 @@
-import jsonld from 'jsonld';
 import type * as JSONLDContextParser from 'jsonld-context-parser';
 import PubSub from 'pubsub-js';
 import {
@@ -26,7 +25,6 @@ import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { ContextSource } from '../../contexts/index.ts';
 import {
   createContextParser,
-  jsonLdDocumentLoader,
   registerContext as registerContextDocument,
 } from '../../contexts/index.ts';
 import { platform } from '../../platform/index.ts';
@@ -34,6 +32,7 @@ import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import { appendServerPaginationToIri } from '../../shared/options/server-pagination.ts';
+import { flattenAndCompact } from './flatten-and-compact.ts';
 
 const RDF_CONTENT_TYPES = [
   'application/ld+json',
@@ -555,14 +554,7 @@ export class LdpStore implements IStore<Resource> {
       this,
     );
     await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
-    const flattenedResources: any = await jsonld.flatten(resources, undefined, {
-      documentLoader: jsonLdDocumentLoader,
-    });
-    const compactedResources: any[] = await Promise.all(
-      flattenedResources.map(async r =>
-        jsonld.compact(await r, {}, { documentLoader: jsonLdDocumentLoader }),
-      ),
-    );
+    const compactedResources: any[] = await flattenAndCompact(resources);
     // Only the fetched resource itself is a complete fetch: the other nodes of
     // the graph are partial data merged into what is cached, which must not
     // make an older copy fresh again.

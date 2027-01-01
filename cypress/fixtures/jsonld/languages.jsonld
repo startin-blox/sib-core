@@ -1,0 +1,19 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "label": {
+      "@language": "en"
+    },
+    "description": {
+      "@language": "fr"
+    }
+  },
+  "@id": "https://example.org/languages/doc",
+  "@type": "Document",
+  "label": "Hello",
+  "description": "Bonjour",
+  "note": {
+    "@value": "Hola",
+    "@language": "es"
+  }
+}

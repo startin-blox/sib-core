@@ -1,0 +1,22 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "name": "https://example.org/vocab#name",
+    "description": "https://example.org/vocab#description",
+    "related": {
+      "@type": "@id"
+    }
+  },
+  "@id": "https://example.org/twice/main",
+  "@type": "Thing",
+  "name": "Main",
+  "related": {
+    "@id": "https://example.org/twice/shared",
+    "@type": "Thing",
+    "name": "First"
+  },
+  "other": {
+    "@id": "https://example.org/twice/shared",
+    "description": "Second"
+  }
+}
