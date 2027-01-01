@@ -66,7 +66,7 @@ import { sibStore, StoreService, StoreType } from '@startinblox/core/store';
 
 When loaded via a `<script>` tag, the store is also accessible via the `window.sib.store` namespace (e.g., `window.sib.store.ldp`, `window.sib.store.service`). See the [Store API Documentation](./docs/store.md) for details.
 
-**On npm, `@startinblox/core` is version 2.0.6.** It has no `@startinblox/core/store` entry: import `@startinblox/core/dist/store.js` instead. Its store API is also older than the one described here: [Migrating from 2.0 to 3.0](./docs/migration-from-2.0.md) lists what changed.
+**On npm, `@startinblox/core` is version 2.0.6.** It has no `@startinblox/core/store` entry: use `import { store } from '@startinblox/core/dist/store.js'` instead. Its store API is also older than the one described here: [Migrating from 2.0 to 3.0](./docs/migration-from-2.0.md) lists what changed.
 
 ## Web components
 
