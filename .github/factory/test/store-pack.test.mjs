@@ -46,17 +46,27 @@ test('the package holds the store only, under its own name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'store-'));
   const dist = join(dir, 'dist');
   const out = join(dir, 'out');
+  const nodeDist = join(dir, 'dist-node');
   mkdirSync(dist);
+  mkdirSync(nodeDist);
+  writeFileSync(join(nodeDist, 'store.js'), 'import "node:fs";');
   writeFileSync(join(dist, 'store.js'), 'export * from "./chunk.js";');
   writeFileSync(join(dist, 'chunk.js'), '');
   writeFileSync(join(dist, 'index.js'), '');
-  assert.deepEqual(pack('0.1.0', dist, out), ['chunk.js', 'store.js']);
-  const { name, version, repository } = JSON.parse(
+  assert.deepEqual(pack('0.1.0', dist, nodeDist, out), [
+    'chunk.js',
+    'store.js',
+  ]);
+  const { name, version, repository, exports, dependencies } = JSON.parse(
     readFileSync(join(out, 'package.json'), 'utf8'),
   );
   assert.equal(name, '@startinblox/store');
   assert.equal(version, '0.1.0');
   assert.match(repository.url, /github\.com\/startin-blox\/sib-core\.git$/);
+  for (const file of Object.values(exports['.']))
+    assert.ok(existsSync(join(out, file)), file);
+  assert.equal(Object.keys(exports['.'])[0], 'node');
+  assert.equal(dependencies, undefined);
   assert.ok(!existsSync(join(out, 'dist/index.js')));
-  assert.throws(() => pack('0.1.1', dist, out), /not empty/);
+  assert.throws(() => pack('0.1.1', dist, nodeDist, out), /not empty/);
 });
