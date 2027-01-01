@@ -1,0 +1,21 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "name": "https://example.org/vocab#name",
+    "child": {
+      "@type": "@id"
+    }
+  },
+  "@id": "https://example.org/nested/root",
+  "@type": "Thing",
+  "name": "Root",
+  "child": {
+    "@id": "https://example.org/nested/child",
+    "@type": "Thing",
+    "name": "Child",
+    "child": {
+      "@id": "https://example.org/nested/grandchild",
+      "name": "Grandchild"
+    }
+  }
+}
