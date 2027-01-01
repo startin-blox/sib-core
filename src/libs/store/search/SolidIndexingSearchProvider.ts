@@ -18,6 +18,7 @@ import type {
 import type {
   DatasetRdfjs,
   NamedNode,
+  Semantizer,
   ShaclValidator,
 } from '@semantizer/types';
 import {
@@ -26,18 +27,14 @@ import {
 } from '@semantizer/util-index-querying-strategy-shacl-final';
 import { ValidatorImpl } from '@semantizer/util-shacl-validator-default';
 import N3 from 'n3';
-import {
-  type IndexLoadError,
-  onIndexLoadFailure,
+import { createSemantizer } from '../semantizer/create-semantizer.ts';
+import type {
+  IndexLoadError,
+  IndexLoadFailureListener,
 } from '../semantizer/index-load-failure.ts';
-import type LoaderQuadStreamCore from '../semantizer/index-loader-quad.ts';
-import type IndexLoader from '../semantizer/index-loader.ts';
-
-// Import the global loader types
-declare global {
-  var SEMANTIZER_INDEX_LOADER: IndexLoader;
-  var SEMANTIZER_QUAD_STREAM_LOADER: LoaderQuadStreamCore;
-}
+import LoaderQuadStreamCore from '../semantizer/index-loader-quad.ts';
+import IndexLoader from '../semantizer/index-loader.ts';
+import type { IndexStore } from '../semantizer/index-store.ts';
 
 /**
  * Told by the strategies of a query which indexes it reads. The `root` index is
@@ -110,22 +107,30 @@ export class SolidIndexingSearchProvider implements SearchProvider {
       id: string,
       headers?: Record<string, string>,
     ) => Promise<any>,
+    private store: IndexStore,
   ) {}
 
   /**
-   * Get the global index loader used by SEMANTIZER
-   * This allows setting custom headers for protected index access
+   * A semantizer for one search: it loads the indexes with the store of the
+   * search and with its headers, which no other search shares.
+   * @param headers - DSP headers of the search
+   * @param onFailure - told about the indexes of the search which fail
    */
-  private getGlobalIndexLoader(): IndexLoader {
-    return globalThis.SEMANTIZER_INDEX_LOADER;
-  }
-
-  /**
-   * Get the global quad stream loader used by SEMANTIZER
-   * This allows setting custom headers for protected sub-index access
-   */
-  private getGlobalQuadStreamLoader(): LoaderQuadStreamCore {
-    return globalThis.SEMANTIZER_QUAD_STREAM_LOADER;
+  private createSearchSemantizer(
+    headers: Record<string, string>,
+    onFailure: IndexLoadFailureListener,
+  ): Semantizer {
+    const getStore = () => this.store;
+    const loader = new IndexLoader(getStore, onFailure);
+    const loaderQuadStream = new LoaderQuadStreamCore(getStore, onFailure);
+    loader.setCustomHeaders(headers);
+    loaderQuadStream.setCustomHeaders(headers);
+    const semantizer = createSemantizer(loader, loaderQuadStream);
+    // Applications register their logging callbacks on the global semantizer
+    semantizer.getConfiguration().getRegisteredLoggingEntryCallbacks = () =>
+      globalThis.SEMANTIZER?.getConfiguration().getRegisteredLoggingEntryCallbacks() ??
+      new Set();
+    return semantizer;
   }
 
   /**
@@ -198,6 +203,7 @@ export class SolidIndexingSearchProvider implements SearchProvider {
   private async buildIndexFromJsonLd(
     jsonLdData: object,
     readIndexes: ReadIndexes,
+    semantizer: Semantizer,
   ): Promise<any> {
     const jsonString = JSON.stringify(jsonLdData);
 
@@ -207,8 +213,8 @@ export class SolidIndexingSearchProvider implements SearchProvider {
     const dataUrl = `data:application/ld+json;base64,${base64Data}`;
     readIndexes(dataUrl, 'root');
 
-    // Load through SEMANTIZER with indexFactory to get proper index mixins
-    const index = await SEMANTIZER.load(dataUrl, indexFactory);
+    // Load through the semantizer with indexFactory to get proper index mixins
+    const index = await semantizer.load(dataUrl, indexFactory);
     return index;
   }
 
@@ -221,58 +227,45 @@ export class SolidIndexingSearchProvider implements SearchProvider {
     // The indexes this query reads. The strategy also reads the root as if it
     // were a sub-index: it stays the root.
     let root = '';
-    const addresses = new Set<string>();
     const finalIndexes = new Set<string>();
     const readIndexes: ReadIndexes = (uri, level) => {
       const address = indexAddress(uri);
-      addresses.add(address);
       if (level === 'root') root = address;
       if (level === 'final') finalIndexes.add(address);
     };
 
     // The strategies of the semantizer only log the failures of the indexes
     // they read. Without its root index a query never ends, so it is rejected
-    // at once; the other failures are looked at when the query ends. Another
-    // query may be reading an index which fails at the same time: only the
-    // indexes of this one count.
+    // at once; the other failures are looked at when the query ends.
     const failures = new Map<string, IndexLoadError>();
-    let stopListening = () => {};
+    let onFailure: IndexLoadFailureListener = () => {};
     const rootFailed = new Promise<never>((_resolve, reject) => {
-      stopListening = onIndexLoadFailure(error => {
+      onFailure = error => {
         const address = indexAddress(error.address);
         if (address === root) reject(error);
-        else if (addresses.has(address)) failures.set(address, error);
-      });
+        else failures.set(address, error);
+      };
     });
 
-    try {
-      const resources = await Promise.race([
-        this.queryIndex(options, readIndexes),
-        rootFailed,
-      ]);
-      const [firstFailure] = failures.values();
-      if (firstFailure) {
-        const answered = [...finalIndexes].some(
-          address => !failures.has(address),
-        );
-        if (!answered) throw firstFailure;
-        console.warn(
-          '⚠️ [SolidIndexingSearchProvider.query] The results are incomplete:',
-          ...[...failures.values()].map(error => error.message),
-        );
-      }
-      return resources;
-    } catch (error) {
-      // A query which fails never reaches the end of its stream: remove the
-      // DSP headers it set on the global loaders.
-      if (Object.keys(this.buildHttpHeaders(options.dspHeaders)).length > 0) {
-        this.getGlobalIndexLoader().clearCustomHeaders();
-        this.getGlobalQuadStreamLoader().clearCustomHeaders();
-      }
-      throw error;
-    } finally {
-      stopListening();
+    const dspHttpHeaders = this.buildHttpHeaders(options.dspHeaders);
+    const semantizer = this.createSearchSemantizer(dspHttpHeaders, onFailure);
+
+    const resources = await Promise.race([
+      this.queryIndex(options, readIndexes, semantizer, dspHttpHeaders),
+      rootFailed,
+    ]);
+    const [firstFailure] = failures.values();
+    if (firstFailure) {
+      const answered = [...finalIndexes].some(
+        address => !failures.has(address),
+      );
+      if (!answered) throw firstFailure;
+      console.warn(
+        '⚠️ [SolidIndexingSearchProvider.query] The results are incomplete:',
+        ...[...failures.values()].map(error => error.message),
+      );
     }
+    return resources;
   }
 
   /**
@@ -283,23 +276,10 @@ export class SolidIndexingSearchProvider implements SearchProvider {
   private async queryIndex(
     options: IndexQueryOptions,
     readIndexes: ReadIndexes,
+    semantizer: Semantizer,
+    dspHttpHeaders: Record<string, string>,
   ): Promise<any[]> {
-    // Build DSP headers if provided
-    const dspHttpHeaders = this.buildHttpHeaders(options.dspHeaders);
     const hasDspHeaders = Object.keys(dspHttpHeaders).length > 0;
-
-    // Set DSP headers on BOTH global loaders for protected index/sub-index access
-    // This must be done BEFORE any index loading, including sub-indexes
-    // - IndexLoader is used for the main index
-    // - LoaderQuadStreamCore is used for sub-indexes
-    if (hasDspHeaders) {
-      console.log(
-        '[SolidIndexingSearchProvider] Setting DSP headers on global loaders:',
-        dspHttpHeaders,
-      );
-      this.getGlobalIndexLoader().setCustomHeaders(dspHttpHeaders);
-      this.getGlobalQuadStreamLoader().setCustomHeaders(dspHttpHeaders);
-    }
 
     // Determine index source: direct JSON-LD data or URL
     let indexUri: string | null = null;
@@ -313,7 +293,10 @@ export class SolidIndexingSearchProvider implements SearchProvider {
       }
       // Path 2: Profile-based discovery
       else if (options.dataSrcProfile) {
-        indexUri = await this.discoverIndexFromProfile(options.dataSrcProfile);
+        indexUri = await this.discoverIndexFromProfile(
+          options.dataSrcProfile,
+          dspHttpHeaders,
+        );
       } else {
         console.warn(
           'Either dataSrcIndex, dataSrcProfile, or indexData must be specified',
@@ -364,17 +347,17 @@ export class SolidIndexingSearchProvider implements SearchProvider {
     );
 
     const parser = new N3.Parser({ format: 'text/turtle' });
-    const targetShapeGraph = SEMANTIZER.build();
+    const targetShapeGraph = semantizer.build();
     targetShapeGraph.addAll(parser.parse(targetShape));
 
-    const finalIndexShapeGraph = SEMANTIZER.build();
+    const finalIndexShapeGraph = semantizer.build();
     finalIndexShapeGraph.addAll(parser.parse(finalShape));
 
-    const subIndexShapeGraph = SEMANTIZER.build();
+    const subIndexShapeGraph = semantizer.build();
     subIndexShapeGraph.addAll(parser.parse(subIndexShape));
 
     const shaclValidator = new ValidatorImpl();
-    const entryTransformer = new EntryStreamTransformerDefaultImpl(SEMANTIZER);
+    const entryTransformer = new EntryStreamTransformerDefaultImpl(semantizer);
 
     // Debug: log the generated shapes
     console.log('[SolidIndexingSearchProvider] Generated shapes for query:');
@@ -404,10 +387,14 @@ export class SolidIndexingSearchProvider implements SearchProvider {
     let index: any;
     if (hasDirectData && options.indexData) {
       // Build index from direct JSON-LD data
-      index = await this.buildIndexFromJsonLd(options.indexData, readIndexes);
+      index = await this.buildIndexFromJsonLd(
+        options.indexData,
+        readIndexes,
+        semantizer,
+      );
     } else if (indexUri) {
       // Load index from URL
-      index = await SEMANTIZER.load(indexUri, indexFactory);
+      index = await semantizer.load(indexUri, indexFactory);
     } else {
       console.warn(
         '⚠️ [SolidIndexingSearchProvider.queryIndex] No index source available',
@@ -492,11 +479,6 @@ export class SolidIndexingSearchProvider implements SearchProvider {
 
       resultStream.on('end', () => {
         streamEnded = true;
-        // Clear DSP headers after query completes
-        if (hasDspHeaders) {
-          this.getGlobalIndexLoader().clearCustomHeaders();
-          this.getGlobalQuadStreamLoader().clearCustomHeaders();
-        }
         checkComplete();
       });
     });
@@ -754,10 +736,18 @@ sh:property [
    * @param profileUrl - The profile URL to traverse
    * @returns Promise resolving to the discovered index URI
    */
-  private async discoverIndexFromProfile(profileUrl: string): Promise<string> {
+  private async discoverIndexFromProfile(
+    profileUrl: string,
+    headers: Record<string, string>,
+  ): Promise<string> {
+    const load = (url: string) =>
+      this.store.fetchAuthn(url, {
+        method: 'GET',
+        headers: { Accept: 'application/ld+json', ...headers },
+      });
     try {
       // 1. Load the profile document
-      const profileResponse = await fetch(profileUrl);
+      const profileResponse = await load(profileUrl);
       const profileData = await profileResponse.json();
 
       // 2. Extract the publicTypeIndex URL
@@ -767,7 +757,7 @@ sh:property [
       }
 
       // 3. Load the publicTypeIndex document
-      const typeIndexResponse = await fetch(publicTypeIndexUrl);
+      const typeIndexResponse = await load(publicTypeIndexUrl);
       const typeIndexData = await typeIndexResponse.json();
 
       // 4. Find the first idx:Index instance

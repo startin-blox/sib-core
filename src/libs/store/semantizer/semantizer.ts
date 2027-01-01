@@ -1,13 +1,6 @@
-import dataFactory from '@rdfjs/data-model';
-import {
-  ConfigurationImpl,
-  DatasetBaseFactoryImpl,
-  MixinFactoryImpl,
-  SemantizerImpl,
-} from '@semantizer/core';
-import { DatasetCoreRdfjsImpl } from '@semantizer/core-rdfjs';
-import { DatasetMixin } from '@semantizer/mixin-dataset';
 import type { Semantizer } from '@semantizer/types';
+import { StoreService } from '../storeService.ts';
+import { createSemantizer } from './create-semantizer.ts';
 import LoaderQuadStreamCore from './index-loader-quad.ts';
 import IndexLoader from './index-loader.ts';
 
@@ -17,20 +10,13 @@ declare global {
   var SEMANTIZER_QUAD_STREAM_LOADER: LoaderQuadStreamCore;
 }
 
-// Create shared loader instances that can be configured with custom headers
-const indexLoader = new IndexLoader();
-const loaderQuadStream = new LoaderQuadStreamCore();
+// Loaders of globalThis.SEMANTIZER, for the applications which use it directly:
+// they load with the default store. A search has its own loaders.
+const getDefaultStore = () => StoreService.getInstance();
+const indexLoader = new IndexLoader(getDefaultStore);
+const loaderQuadStream = new LoaderQuadStreamCore(getDefaultStore);
 
-const semantizer: Semantizer = new SemantizerImpl(
-  new ConfigurationImpl({
-    loader: indexLoader,
-    loaderQuadStream: loaderQuadStream,
-    datasetImpl: DatasetMixin(DatasetCoreRdfjsImpl),
-    rdfModelDataFactory: dataFactory,
-    mixinFactoryImpl: MixinFactoryImpl,
-    datasetBaseFactoryImpl: DatasetBaseFactoryImpl,
-  }),
-);
+const semantizer: Semantizer = createSemantizer(indexLoader, loaderQuadStream);
 
 if (!globalThis.SEMANTIZER) {
   Object.defineProperty(globalThis, 'SEMANTIZER', {
