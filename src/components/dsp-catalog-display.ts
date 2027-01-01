@@ -15,6 +15,11 @@ import { StoreType } from '../libs/store/shared/types.ts';
 import { AttributeBinderMixin } from '../mixins/attributeBinderMixin.ts';
 import { WidgetMixin } from '../mixins/widgetMixin.ts';
 
+/**
+ * Shows the datasets of several providers in one catalogue, through an Eclipse Dataspace Connector, and negotiates access to them.
+ *
+ * @demo examples/edc/catalog-demo.html
+ */
 export const DspCatalogDisplay = {
   name: 'dsp-catalog-display',
   use: [WidgetMixin, AttributeBinderMixin],

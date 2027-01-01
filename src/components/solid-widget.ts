@@ -7,6 +7,11 @@ import { ActionMixin } from '../new-widgets/attributeMixins/actionMixin.ts';
 import { BaseWidgetMixin } from '../new-widgets/baseWidgetMixin.ts';
 import { FormMixin } from '../new-widgets/templatesDependencies/formMixin.ts';
 
+/**
+ * Defines a custom widget from the `<template>` it contains.
+ *
+ * @demo examples/solid-widget.html
+ */
 export const SolidWidget = {
   name: 'solid-widget',
   use: [],

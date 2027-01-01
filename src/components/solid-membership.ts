@@ -12,6 +12,11 @@ import { ContextMixin } from '../mixins/contextMixin.ts';
 
 import { StoreService } from '../libs/store/storeService.ts';
 
+/**
+ * Button with which the user joins or leaves a group.
+ *
+ * @demo examples/solid-membership.html
+ */
 export const SolidMembership = {
   name: 'solid-membership',
   use: [NextMixin, ValidationMixin, ContextMixin],

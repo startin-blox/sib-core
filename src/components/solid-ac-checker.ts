@@ -3,6 +3,11 @@ import { normalizeContext } from '../libs/helpers.ts';
 import { trackRenderAsync } from '../logger.ts';
 import { StoreMixin } from '../mixins/storeMixin.ts';
 
+/**
+ * Shows its content only if the user has, or does not have, a permission on a resource.
+ *
+ * @demo examples/solid-ac-checker.html
+ */
 export const SolidAcChecker = {
   name: 'solid-ac-checker',
   use: [StoreMixin],

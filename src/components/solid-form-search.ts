@@ -13,6 +13,11 @@ import { hasSetLocalData } from '../libs/store/shared/types.ts';
 import { StoreService } from '../libs/store/storeService.ts';
 import { trackRenderAsync } from '../logger.ts';
 
+/**
+ * Search form whose values filter or sort a list.
+ *
+ * @demo examples/search.html
+ */
 export const SolidFormSearch = {
   name: 'solid-form-search',
   use: [WidgetMixin, AttributeBinderMixin, ContextMixin],

@@ -18,6 +18,11 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import type { PostProcessorRegistry } from '../libs/PostProcessorRegistry.ts';
 import { trackRenderAsync } from '../logger.ts';
 
+/**
+ * Displays a resource, or each resource of a container, with widgets. Lists can be filtered, sorted, grouped and paginated.
+ *
+ * @demo examples/solid-display.html
+ */
 export const SolidDisplay = {
   name: 'solid-display',
   use: [

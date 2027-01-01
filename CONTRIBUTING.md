@@ -91,7 +91,7 @@ We all know how much documenting our work is important. If you find that you can
 As we are smart and lazy, you can use [our documentation model for component](./Documentation Component Model) to be efficient.
 
 #### Experimental features
-Every non experimental features *should* be documented in the repository: the store in [docs/store.md](./docs/store.md), the components in [docs/components.md](./docs/components.md), and what a new reader needs first in [README.md](./README.md).
+Every non experimental features *should* be documented in the repository: the store in [docs/store.md](./docs/store.md), the components in [docs/component-api.md](./docs/component-api.md), and what a new reader needs first in [README.md](./README.md).
 
 Experimental features *can* be documented, but their documentation should mention clearly that the feature is experimental and is not guaranteed to continue to work in the future.
 
