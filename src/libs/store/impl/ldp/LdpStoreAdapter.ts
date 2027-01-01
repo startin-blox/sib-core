@@ -1,14 +1,15 @@
+import { platform } from '../../platform/index.ts';
 import type { IStore, StoreConfig } from '../../shared/types.ts';
 
 import { LdpStore } from './LdpStore.ts';
 
 export function initLdpStore(_cfg?: StoreConfig): LdpStore {
-  if (window.sibStore) {
-    return window.sibStore;
+  if (platform.globals.sibStore) {
+    return platform.globals.sibStore;
   }
 
   const store = new LdpStore({ ..._cfg?.options });
-  window.sibStore = store;
+  platform.globals.sibStore = store;
   return store;
 }
 

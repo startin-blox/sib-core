@@ -29,6 +29,7 @@ import {
   jsonLdDocumentLoader,
   registerContext as registerContextDocument,
 } from '../../contexts/index.ts';
+import { platform } from '../../platform/index.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
@@ -194,7 +195,7 @@ export class LdpStore implements IStore<Resource> {
       composed: true,
       detail: { store: this },
     });
-    window.dispatchEvent(event);
+    platform.appEvents.dispatchEvent(event);
   }
 
   /**
@@ -209,7 +210,7 @@ export class LdpStore implements IStore<Resource> {
     if (authElement) return Promise.resolve((authElement as any).session);
 
     // In the DOM but not defined yet: wait for its definition
-    const pending = document.querySelector(DEFAULT_AUTH_SELECTORS.join());
+    const pending = platform.querySelector(DEFAULT_AUTH_SELECTORS.join());
     if (!pending || customElements.get(pending.localName)) return undefined;
     return customElements
       .whenDefined(pending.localName)
@@ -322,7 +323,7 @@ export class LdpStore implements IStore<Resource> {
     const onReady = this.resolveResource(key, resource => {
       loaded = { resource };
     });
-    document.addEventListener('resourceReady', onReady);
+    platform.events.addEventListener('resourceReady', onReady);
     try {
       if (localData == null && !this.loadingList.has(key)) {
         const status = await this.getCacheStatus(key);
@@ -340,12 +341,12 @@ export class LdpStore implements IStore<Resource> {
       // The cache is unusable: log the error and fetch the resource
       console.error(id, error);
     } finally {
-      document.removeEventListener('resourceReady', onReady);
+      platform.events.removeEventListener('resourceReady', onReady);
     }
     if (loaded && localData == null && !forceFetch) return loaded.resource;
     return new Promise(async resolve => {
       try {
-        document.addEventListener(
+        platform.events.addEventListener(
           'resourceReady',
           this.resolveResource(key, resolve),
         );
@@ -382,7 +383,7 @@ export class LdpStore implements IStore<Resource> {
           }
         if (!resource) {
           this.loadingList.delete(key);
-          document.dispatchEvent(
+          platform.events.dispatchEvent(
             new CustomEvent('resourceReady', {
               detail: { id: key, resource: null, fetchedResource: null },
             }),
@@ -416,7 +417,7 @@ export class LdpStore implements IStore<Resource> {
         );
         this.loadingList.delete(key);
         const finalResource = await this.get(key);
-        document.dispatchEvent(
+        platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: {
               id: key,
@@ -430,7 +431,7 @@ export class LdpStore implements IStore<Resource> {
         // so that the callers and the loading list never stay stuck
         console.error(id, error);
         this.loadingList.delete(key);
-        document.dispatchEvent(
+        platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: { id: key, resource: null, fetchedResource: null },
           }),
@@ -1146,10 +1147,13 @@ export class LdpStore implements IStore<Resource> {
     let iri = normalizeContext(context, base_context).expandTerm(id); // expand if reduced ids
     if (!iri) return '';
     try {
-      const baseHref = document?.location?.href || '';
+      const baseHref = platform.baseUrl;
       const canUseParent = parentId && !parentId.startsWith('store://local');
-      const base = canUseParent ? new URL(parentId, baseHref).href : baseHref;
-      iri = new URL(iri, base).href;
+      const base = canUseParent
+        ? new URL(parentId, baseHref || undefined).href
+        : baseHref;
+      // An empty base would reject absolute IRIs too
+      iri = new URL(iri, base || undefined).href;
     } catch (err) {
       console.log('[LDPStore _getAbsoluteIri()]', err);
     }
@@ -1161,7 +1165,7 @@ export class LdpStore implements IStore<Resource> {
    */
   _getLanguage() {
     return (
-      localStorage.getItem('language') || window.navigator.language.slice(0, 2)
+      platform.storage.getItem('language') || platform.language.slice(0, 2)
     );
   }
 
@@ -1170,7 +1174,7 @@ export class LdpStore implements IStore<Resource> {
    * @param selectedLanguageCode
    */
   selectLanguage(selectedLanguageCode: string) {
-    localStorage.setItem('language', selectedLanguageCode);
+    platform.storage.setItem('language', selectedLanguageCode);
   }
 
   /**
@@ -1188,7 +1192,7 @@ export class LdpStore implements IStore<Resource> {
           resolve(event.detail.fetchedResource);
         }
         // TODO : callback
-        document.removeEventListener('resourceReady', handler);
+        platform.events.removeEventListener('resourceReady', handler);
       }
     };
     return handler;
