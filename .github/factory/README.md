@@ -28,7 +28,7 @@ From the outside in. Each one works even if the next one fails:
 2. **The key's monthly limit**, enforced by OpenRouter.
 3. **The monthly budget**, 80 dollars by default. Before each run, `budget.mjs` asks OpenRouter what the key has spent this month. It refuses to start if the budget is used up, if the key has no limit, or if OpenRouter does not answer.
 4. **The limits per run**: 3 dollars, 120 steps or 40 minutes, whichever comes first. The last run of the month only gets what is left. A run can pass its limit by the cost of one step, because the cost is known after each step. A model whose cost is unknown is stopped after 5 steps.
-5. **You**: nothing starts without your label, one run at a time, no automatic retry, and no new run while 3 agent PRs wait for you.
+5. **You**: nothing starts without your label, one run at a time, no automatic retry (except once, when the agent crashes before its first step, which costs nothing), and no new run while 3 agent PRs wait for you.
 
 Change these under Settings > Secrets and variables > Actions > Variables, without a commit:
 
