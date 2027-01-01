@@ -105,6 +105,7 @@ compare the `master` branch (2.0) with this branch.
 | `@startinblox/core` | `dist/index.js` | `src/index.ts` |
 | `@startinblox/core/store` | `dist/store.js` | `src/store.ts` |
 | `@startinblox/core/helpers` | `dist/helpers.js` | `src/libs/helpers.ts` |
+| `@startinblox/core/prompt-search` | `dist/prompt-search.js` | `src/prompt-search.ts` |
 
 Effect: `@startinblox/core/store` and `@startinblox/core/helpers` now resolve.
 The `./dist/*` export keeps deep imports such as
@@ -272,3 +273,40 @@ Effect: the toolbar is built, so the editor container
 one being the hidden `tox-view-wrap` TinyMCE fills next to the editor. A
 selector that counts or indexes the children of that container must adapt. An
 application that loaded the TinyMCE stylesheets itself no longer needs to.
+
+## The experimental AI search was removed
+
+`src/libs/natural-language-search.ts` and the three files of `src/libs/configs/`
+were an experiment: nothing in `src/` imported them, and only the pages of
+`examples/ai/` used them. They are removed, with the pages that used them and
+their README:
+
+| removed |
+| --- |
+| `src/libs/natural-language-search.ts` |
+| `src/libs/configs/3d-models-field-mappings.ts` |
+| `src/libs/configs/documents-field-mappings.ts` |
+| `src/libs/configs/ner-model-config.ts` |
+| `examples/ai/custom-domain-example.html` |
+| `examples/ai/solid-search-prompt-filter-integration.html` |
+| `examples/ai/solid-search-prompt-integration.html` |
+| `examples/ai/test-castle-search.html` |
+| `examples/ai/test-title-transformation.html` |
+| `examples/ai/README-natural-language-search.md` |
+
+Effect: an application that imported `naturalLanguageSearch`, `search`,
+`extractSearchParams`, `THREE_D_MODELS_CONFIG`, `DOCUMENTS_CONFIG`,
+`NER_MODEL_CONFIG` or `getModelConfig` from these paths must drop those imports;
+they resolve to nothing now. The experiment also loaded a model from a CDN at
+import time and pointed its indexes to `http://localhost:5173`, so nothing of
+it can run in an application as it was written.
+
+`@startinblox/core/prompt-search` replaces it: it takes a store, the index
+address, RDF type, property and exactness of each field, and an `extract`
+function that returns the fields of a prompt; it holds no address and no model.
+[Prompt search](./prompt-search.md) describes it. The module is built in
+`dist/prompt-search.js` only: `dist/index.js` and `dist/store.js` do not
+contain it.
+
+`examples/ai/direct-store-query-example.html`, which uses only the store, is
+kept, with `examples/ai/README-store-query-integration.md`.

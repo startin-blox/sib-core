@@ -26,23 +26,7 @@ const results = await store.queryIndex(options);
 
 ## 📁 Example Files
 
-### 1. `solid-search-prompt-integration.html`
-**Purpose**: Demonstrates natural language search with both methods
-**Key Features**:
-- Shows both original NL search and direct store query
-- Compares results from both approaches
-- Tests castle, fortress, palace patterns
-
-**Usage**:
-```typescript
-// Method 1: Original natural language search
-const results1 = await nlSearch.search(prompt);
-
-// Method 2: Direct store query (new!)
-const results2 = await nlSearch.searchWithStore(prompt);
-```
-
-### 2. `direct-store-query-example.html`
+### 1. `direct-store-query-example.html`
 **Purpose**: Shows how to use `store.queryIndex` directly like `filterMixin`
 **Key Features**:
 - Creates local container for results

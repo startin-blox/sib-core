@@ -34,7 +34,13 @@ export default defineConfig({
     },
     rollupOptions: {
       preserveEntrySignatures: 'strict',
-      input: ['./src/index.ts', './src/store.ts', './src/libs/helpers.ts'],
+      external: ['@huggingface/transformers'],
+      input: [
+        './src/index.ts',
+        './src/store.ts',
+        './src/libs/helpers.ts',
+        './src/prompt-search.ts',
+      ],
       output: {
         dir: 'dist',
         entryFileNames: '[name].js',

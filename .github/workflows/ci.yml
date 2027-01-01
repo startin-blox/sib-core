@@ -23,6 +23,13 @@ jobs:
       - run: npm run lint
       - run: npm run check-types
       - run: npm run build
+      - run: npm run test:node
+      - name: Build, install and use the @startinblox/store package
+        run: |
+          npx vite build --config .github/store/vite.config.mjs
+          node .github/store/pack.mjs 0.0.0
+          npm pack ./store-package
+          node .github/store/smoke.mjs startinblox-store-0.0.0.tgz
       - if: hashFiles('.github/factory/test/*.test.mjs') != ''
         run: node --test ".github/factory/test/*.test.mjs"
       - uses: actions/upload-artifact@v7

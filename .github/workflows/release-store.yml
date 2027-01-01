@@ -35,9 +35,11 @@ jobs:
       - run: npm ci
         env: { CYPRESS_INSTALL_BINARY: '0' }
       - run: npm run build
+      - run: npx vite build --config .github/store/vite.config.mjs
       - run: node .github/store/pack.mjs "$VERSION"
         env: { VERSION: '${{ inputs.version }}' }
       - run: npm pack ./store-package
+      - run: node .github/store/smoke.mjs startinblox-store-*.tgz
       - uses: actions/upload-artifact@v7
         with: { name: store-package, path: 'startinblox-store-*.tgz', if-no-files-found: error }
   publish:

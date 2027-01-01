@@ -6,6 +6,7 @@ import {
   type CacheItemMetadata,
   LocalStorageCacheMetadataManager,
 } from '../../cache/LocalStorageCacheMetadata.ts';
+import { platform } from '../../platform/index.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
 import type { IStore, StoreConfig } from '../../shared/types.ts';
@@ -86,7 +87,7 @@ async function checkAuthElementReady(authElement: Element): Promise<boolean> {
 
     if (authority && clientId) {
       const storageKey = `oidc.user:${authority}:${clientId}`;
-      const stored = localStorage.getItem(storageKey);
+      const stored = platform.storage.getItem(storageKey);
       if (stored) {
         const user = JSON.parse(stored);
         if (
@@ -253,7 +254,7 @@ export class FederatedCatalogueStore implements IStore<any> {
       this.fcApi = getFederatedCatalogueAPIWrapper(
         this.cfg.endpoint,
         {} as KeycloakLoginOptions,
-        fetch.bind(window),
+        fetch.bind(globalThis),
       );
       this.markApiReady();
       return;
@@ -342,7 +343,7 @@ export class FederatedCatalogueStore implements IStore<any> {
 
     // Dispatch save event to trigger component refresh
     // The fc-catalog component listens for 'save' events with keywords like "fc"
-    document.dispatchEvent(
+    platform.events.dispatchEvent(
       new CustomEvent('save', {
         detail: { resource: { '@id': resourceId } },
         bubbles: true,
@@ -350,7 +351,7 @@ export class FederatedCatalogueStore implements IStore<any> {
     );
 
     // Also dispatch a specific event for stores that need explicit refresh
-    document.dispatchEvent(
+    platform.events.dispatchEvent(
       new CustomEvent('fc-store-auth-ready', {
         detail: { storeEndpoint: this.cfg.endpoint, containerId: resourceId },
         bubbles: true,
@@ -366,11 +367,11 @@ export class FederatedCatalogueStore implements IStore<any> {
       const SESSION_KEY = 'fc-session-id';
 
       // Generate or retrieve session ID
-      let sessionId = sessionStorage.getItem(SESSION_KEY);
+      let sessionId = platform.sessionStorage.getItem(SESSION_KEY);
       if (!sessionId) {
         // New session - generate unique ID and clear cache
         sessionId = `session-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-        sessionStorage.setItem(SESSION_KEY, sessionId);
+        platform.sessionStorage.setItem(SESSION_KEY, sessionId);
 
         // Clear localStorage cache on fresh page load (new session)
         this.metadataManager?.clear();
@@ -695,7 +696,7 @@ export class FederatedCatalogueStore implements IStore<any> {
         );
       }
 
-      document.dispatchEvent(
+      platform.events.dispatchEvent(
         new CustomEvent('save', {
           detail: { resource: { '@id': updatedResource?.['@id'] } },
           bubbles: true,
@@ -768,7 +769,7 @@ export class FederatedCatalogueStore implements IStore<any> {
       this.metadataManager.updateCache(resource, newMetadata);
     }
 
-    document.dispatchEvent(
+    platform.events.dispatchEvent(
       new CustomEvent('save', {
         detail: { resource: { '@id': resource?.['@id'] } },
         bubbles: true,
@@ -913,7 +914,7 @@ export class FederatedCatalogueStore implements IStore<any> {
   }
 
   notifyComponents(id: string, resource: Resource) {
-    document.dispatchEvent(
+    platform.events.dispatchEvent(
       new CustomEvent('resoureReady', {
         detail: {
           id,

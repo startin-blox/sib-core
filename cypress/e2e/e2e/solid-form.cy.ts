@@ -392,8 +392,9 @@ describe('solid-form autosave during an update', () => {
       );
     });
 
-  // Changes the list on the server side, then makes the store fetch it again
-  const serverSends = (...ids: number[]) => {
+  // Changes the list on the server side. The files served to the tests never
+  // change: without this, a save is followed by the list it had before.
+  const serverHolds = (...ids: number[]) => {
     cy.intercept('GET', `**${skillsUrl}`, {
       headers: { 'content-type': 'application/ld+json' },
       body: {
@@ -405,6 +406,11 @@ describe('solid-form autosave during an update', () => {
         })),
       },
     });
+  };
+
+  // Changes the list on the server side, then makes the store fetch it again
+  const serverSends = (...ids: number[]) => {
+    serverHolds(...ids);
     cy.window().then((w: any) => w.sibStore.patch({}, skillsUrl));
   };
 
@@ -469,14 +475,25 @@ describe('solid-form autosave during an update', () => {
   });
 
   it('removes the clicked item and can add one again', () => {
-    cy.get(`${form} [data-index="skills0"] button`).click();
-    shouldHaveSkills(3);
-    cy.get(`${form} [data-index="skills1"] select`).should(
-      'have.value',
-      skill(3),
-    );
+    serverHolds(3);
+    cy.intercept('PATCH', '**/user-1.jsonld').as('save');
+    cy.get(selects)
+      .eq(1)
+      .then($javascript => {
+        cy.get(`${form} [data-index="skills0"] button`).click();
+        shouldHaveSkills(3);
+        cy.get(selects).should($kept =>
+          expect($kept[0]).to.equal($javascript[0]),
+        );
+      });
+    cy.wait('@save').then(({ request }) => {
+      const sent = JSON.stringify(request.body);
+      expect(sent)
+        .to.contain('skill-3.jsonld')
+        .and.not.contain('skill-2.jsonld');
+    });
     cy.get(`${form} solid-multiple-form > button`).click();
-    cy.get(`${form} [data-index="skills2"] select`).should('have.value', '');
+    cy.get(selects).should('have.length', 2).eq(1).should('have.value', '');
     // a server change keeps the new empty item
     serverSends(3, 4);
     cy.get(selects).should('have.length', 3);

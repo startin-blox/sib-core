@@ -1,5 +1,8 @@
 /node_modules
 /dist
+/dist-store-node
+/store-package
+/startinblox-store-*.tgz
 /cache
 coverage
 .nyc_output
@@ -11,3 +14,4 @@ cypress/downloads
 .npm
 .env
 CLAUDE.md
+/examples/node-dcat/catalogue*.jsonld

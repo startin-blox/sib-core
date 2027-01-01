@@ -12,7 +12,9 @@ import type {
 } from './libs/store/cache/CacheManager.ts';
 import { IndexedDBCacheManager } from './libs/store/cache/IndexedDb.ts';
 import type { IndexedDBCacheManagerOptions } from './libs/store/cache/IndexedDb.ts';
+import { registerContext } from './libs/store/contexts/index.ts';
 import { base_context as baseContext } from './libs/store/impl/ldp/LdpStore.ts';
+import { platform } from './libs/store/platform/index.ts';
 
 import {
   StoreType,
@@ -39,22 +41,24 @@ const semantizer = (globalThis as unknown as Record<string, unknown>)
   .SEMANTIZER;
 
 // Expose store utilities globally via window.sib.store namespace
-if (!window.sib) {
-  window.sib = {} as typeof window.sib;
+const { globals } = platform;
+if (!globals.sib) {
+  globals.sib = {} as typeof globals.sib;
 }
 
-window.sib.store = {
+globals.sib.store = {
   ldp: sibStore,
   service: StoreService,
   type: StoreType,
   hasQueryIndex,
   hasSetLocalData,
   hasQueryIndexConjunction,
+  registerContext,
 };
 
 // Keep backward compatibility
-if (!window.sibStore) {
-  window.sibStore = sibStore;
+if (!globals.sibStore) {
+  globals.sibStore = sibStore;
 }
 
 export {

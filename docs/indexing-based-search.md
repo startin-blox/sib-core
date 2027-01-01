@@ -352,6 +352,19 @@ For search patterns, the provider extracts a 3-character prefix:
 // Pattern: "rom.*"
 ```
 
+The letters with accents are part of the prefix: `Cēsis Castle` gives the
+pattern `cēs.*`, which the `cēs.*` entries of an index answer. The prefix of a
+value without accent does not change.
+
+### 5. Exact Matching
+
+A property of `exactMatchMapping` is not searched by prefix: the shape asks
+for the whole value, as it is given and in lower case. `Croatia` finds the
+entries whose pattern is `Croatia` or `croatia`, and `SLOVAKIA` finds the ones
+whose pattern is `slovakia`. A value which is only similar is not found:
+`Slovak` finds nothing, and neither does `croatia` when the index holds
+`Croatia`.
+
 ## API Reference
 
 ### IndexQueryOptions
@@ -390,6 +403,44 @@ async queryIndex(options: IndexQueryOptions): Promise<any[]>
 // Multi-field conjunction query (AND logic)
 async queryIndexConjunction(options: ConjunctionQueryOptions): Promise<any[]>
 ```
+
+## Identity and headers of a search
+
+The profile, the indexes and the resources of a search are asked for with the
+`fetchMethod` of the store which runs it, and with its `dspHeaders` only. Two
+searches, in one store or in several, share neither. A search with `dspHeaders`
+asks again for the resources the store has already cached. The cache itself
+stays one per store: the resources a search gives are the ones of that cache.
+
+## Failures of an index load
+
+The load of an index fails when the answer is not a success (404, 403, …), or
+when its body is not JSON-LD. What a search does then depends on which index
+failed:
+
+| what failed | `queryIndex()` |
+| --- | --- |
+| the root index, the one the query is given | rejects |
+| every index that could hold results | rejects |
+| some of them, while others answered | gives the results of the others, and a warning in the console names what is missing |
+
+An index that the query does not need is not read, so its failure has no
+effect.
+
+The promise rejects with an `IndexLoadError`, whose message gives the address
+of the index and the status of the answer. The error also carries them in
+`address` and `status`:
+
+```
+The index http://example.com/3DObjects-title-index.jsonld could not be loaded: HTTP 404
+```
+
+`queryIndexConjunction()` rejects as soon as the query of one of its fields
+does. Two searches that run at the same time do not disturb each other, even on
+the same index.
+
+Callers must handle the rejection: `solid-display` hides its loader and adds no
+result, and the prompt search answers with the status `error`.
 
 ## Endpoint Requirements
 

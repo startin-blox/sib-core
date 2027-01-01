@@ -684,6 +684,34 @@ const expanded = store.getExpandedPredicate('foaf:name', context);
 // Returns: 'http://xmlns.com/foaf/0.1/name'
 ```
 
+#### Well-known contexts
+
+`https://cdn.startinblox.com/owl/context.jsonld` and `https://www.w3.org/ns/dcat3.jsonld`
+are answered by copies shipped with the package, by the context parser as well
+as by the JSON-LD processing: a resource which refers to them is displayed
+without reaching those servers. The URLs stay identifiers, and are not changed
+in the data, the prefixes or the vocabularies. Any other context is loaded from
+the network, once per session. `npm run refresh-contexts` downloads the copies
+again; their licence is noted next to them, in
+`src/libs/store/contexts/copies/README.md`.
+
+An application answers other context URLs the same way:
+
+```javascript
+// A document
+sibStore.registerContext('https://example.org/context.jsonld', {
+  '@context': { name: 'http://xmlns.com/foaf/0.1/name' },
+});
+
+// Or a function which gives it, to keep it out of the main chunk
+window.sib.store.registerContext('https://example.org/other.jsonld', () =>
+  import('./other-context.json').then(copy => copy.default),
+);
+```
+
+Registering a URL again replaces what it answered before, even when it was
+already loaded.
+
 ## Configuration
 
 ### StoreConfig

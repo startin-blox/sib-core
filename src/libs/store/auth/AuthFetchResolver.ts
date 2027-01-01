@@ -1,3 +1,5 @@
+import { platform } from '../platform/index.ts';
+
 export const DEFAULT_AUTH_SELECTORS = ['sib-auth-oidc', 'sib-auth'] as const;
 
 /**
@@ -9,7 +11,7 @@ export function findAuthElement(
   selectors: string[] = [...DEFAULT_AUTH_SELECTORS],
 ): Element | null {
   for (const selector of selectors) {
-    const element = document.querySelector(selector);
+    const element = platform.querySelector(selector);
     if (element && typeof (element as any).getFetch === 'function') {
       return element;
     }
@@ -58,11 +60,11 @@ export function onAuthActivated(
     }
   };
 
-  document.addEventListener(eventName, handler);
+  platform.events.addEventListener(eventName, handler);
 
   // Return cleanup function
   return () => {
-    document.removeEventListener(eventName, handler);
+    platform.events.removeEventListener(eventName, handler);
   };
 }
 
@@ -82,21 +84,16 @@ export async function waitForAuthElement(
   }
 
   return new Promise((resolve, reject) => {
-    const observer = new MutationObserver(() => {
+    const stopWatching = platform.watchPage(() => {
       const element = findAuthElement(selectors);
       if (element) {
-        observer.disconnect();
+        stopWatching();
         resolve(element);
       }
     });
 
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
     setTimeout(() => {
-      observer.disconnect();
+      stopWatching();
       reject(
         new Error(
           `No auth element found with selectors: ${selectors.join(', ')}`,

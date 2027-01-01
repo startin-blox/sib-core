@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>SIB test: prompt search with a fake library</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "@huggingface/transformers": "./fake-transformers.js"
+        }
+      }
+    </script>
+    <script type="module">
+      import * as promptSearch from '../../dist/prompt-search.js';
+      import { sibStore } from '../../dist/store.js';
+      window.promptSearch = promptSearch;
+      window.promptSearchStore = sibStore;
+      // What the fake library answers: `loads` and `failures` are what the
+      // specs check, `labels` and `answers` are what the specs script.
+      window.fakeLibrary = { labels: [], answers: {}, failures: [], loads: [] };
+    </script>
+  </head>
+  <body></body>
+</html>

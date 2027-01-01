@@ -3,6 +3,7 @@ import type {
   CacheManagerInterface,
   CacheSetOptions,
 } from '../cache/CacheManager.ts';
+import type { ContextSource } from '../contexts/index.ts';
 import type { KeycloakLoginOptions } from '../impl/federated-catalogue/FederatedCatalogueAPIWrapper.ts';
 import type { IndexQueryOptions } from '../impl/ldp/LdpStore.ts';
 import type { ServerPaginationOptions } from './options/server-pagination.ts';
@@ -129,6 +130,11 @@ export interface IStore<T> {
     bypassLoadingList?: boolean,
   ): Promise<string | null>;
   queryIndexConjunction?(options: ConjunctionQueryOptions): Promise<any[]>;
+  /**
+   * Answers a context URL with a document of the application instead of the
+   * network.
+   */
+  registerContext?(url: string, source: ContextSource): void;
 }
 
 // Type guard functions

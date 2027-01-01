@@ -1,11 +1,11 @@
 // Minimal Node.js polyfills for browser environment - only what's actually needed
-if (typeof window !== 'undefined') {
+if ('window' in globalThis) {
   // Process polyfill - needed by semantizer for stdout/stderr
   if (
-    typeof (window as unknown as Record<string, unknown>).process ===
+    typeof (globalThis as unknown as Record<string, unknown>).process ===
     'undefined'
   ) {
-    (window as unknown as Record<string, unknown>).process = {
+    (globalThis as unknown as Record<string, unknown>).process = {
       env: {},
       browser: true,
       stdout: {
@@ -28,9 +28,10 @@ if (typeof window !== 'undefined') {
 
   // Global polyfill
   if (
-    typeof (window as unknown as Record<string, unknown>).global === 'undefined'
+    typeof (globalThis as unknown as Record<string, unknown>).global ===
+    'undefined'
   ) {
-    (window as unknown as Record<string, unknown>).global = window;
+    (globalThis as unknown as Record<string, unknown>).global = globalThis;
   }
 }
 

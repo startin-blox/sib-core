@@ -2,10 +2,10 @@ import {
   getRawContext,
   mergeContexts,
   normalizeContext,
-} from '../../../helpers.ts';
-import type { Resource } from '../../shared/types.ts';
+} from '../../../store-helpers.ts';
+import { platform } from '../../platform/index.ts';
+import type { IStore, Resource } from '../../shared/types.ts';
 import { StoreService } from '../../storeService.ts';
-const store = StoreService.getInstance();
 
 const NON_RDF_EXTENSIONS = [
   'png',
@@ -68,6 +68,7 @@ export interface CachedGetter {
 
 export class CustomGetter {
   private cacheData?: CachedGetter;
+  readonly #givenStore?: IStore<any>; // store which loaded the resource
   resource: any; // content of the requested resource
   resourceId: string;
   clientContext: object; // context given by the app
@@ -85,7 +86,9 @@ export class CustomGetter {
     parentId = '',
     serverPagination: object = {},
     serverSearch: object = {},
+    store?: IStore<any>,
   ) {
+    this.#givenStore = store;
     this.clientContext = clientContext;
     this.serverContext = serverContext;
     this.parentId = parentId;
@@ -102,6 +105,14 @@ export class CustomGetter {
       this.getExpandedPredicate('ldp:IndirectContainer'),
       this.getExpandedPredicate('sib:federatedContainer'),
     ].filter(Boolean) as string[];
+  }
+
+  /**
+   * Store the resource is read through: the default one, looked up only when
+   * needed, if none was given
+   */
+  get #store(): IStore<any> {
+    return this.#givenStore ?? StoreService.getInstance();
   }
 
   /**
@@ -130,7 +141,7 @@ export class CustomGetter {
         const result = resources
           ? Promise.all(
               resources.map(async (res: object) => {
-                let resource: any = await store.get(res['@id']);
+                let resource: any = await this.#store.get(res['@id']);
                 if (resource) return resource;
 
                 // if not in cache, generate the basic resource
@@ -140,8 +151,11 @@ export class CustomGetter {
                   this.clientContext,
                   this.serverContext,
                   this.parentId,
+                  undefined,
+                  undefined,
+                  this.#store,
                 ).getProxy();
-                await store.cacheResource(res['@id'], resource); // put it in cache
+                await this.#store.cacheResource(res['@id'], resource); // put it in cache
                 return resource; // and return it
               }),
             )
@@ -201,7 +215,7 @@ export class CustomGetter {
         const valueKeys = Object.keys(value).filter(k => k !== '@type');
         if (valueKeys.length === 1 && valueKeys[0] === '@id') {
           // First check if it's already cached - if so, use the cached resource
-          const cachedResource = await store.get(value['@id']);
+          const cachedResource = await this.#store.get(value['@id']);
           if (cachedResource) {
             return cachedResource;
           }
@@ -284,7 +298,7 @@ export class CustomGetter {
         mergeContexts(this.clientContext, this.serverContext),
         this.parentId || this.resourceId,
       );
-      store.subscribeResourceTo(this.resourceId, value['@id']);
+      this.#store.subscribeResourceTo(this.resourceId, value['@id']);
       return resource ? await resource[path2.join('.')] : undefined; // return value
     }
   }
@@ -315,8 +329,9 @@ export class CustomGetter {
   /**
    * Rebuild the proxy of a resource read from the cache
    * @param data - data returned by `toCacheData`
+   * @param store - store which reads the cache
    */
-  static fromCacheData(data: CachedGetter) {
+  static fromCacheData(data: CachedGetter, store?: IStore<any>) {
     const getter = new CustomGetter(
       data.resourceId,
       data.resource,
@@ -325,6 +340,7 @@ export class CustomGetter {
       data.parentId,
       data.serverPagination,
       data.serverSearch,
+      store,
     );
     getter.cacheData = data;
     return getter.getProxy();
@@ -345,12 +361,21 @@ export class CustomGetter {
     if (data) this.resource = data;
   }
 
-  static getEmptyResource(id: string, clientContext, parentContext) {
+  static getEmptyResource(
+    id: string,
+    clientContext,
+    parentContext,
+    store?: IStore<any>,
+  ) {
     return new CustomGetter(
       id,
       { '@id': id },
       clientContext,
       parentContext,
+      undefined,
+      undefined,
+      undefined,
+      store,
     ).getProxy();
   }
 
@@ -368,7 +393,7 @@ export class CustomGetter {
     if (!Array.isArray(value[0])) return value;
 
     // multiple languages
-    const ln = store._getLanguage();
+    const ln = this.#store._getLanguage();
     let translatedValue = value.find(
       v => v['@language'] && v['@language'] === ln,
     ); // find current language
@@ -391,8 +416,8 @@ export class CustomGetter {
     iriParent: string,
     forceFetch = false,
   ) {
-    if (id.startsWith('_:b')) return await store.get(id + iriParent); // anonymous node = get from cache
-    return (await store.getData(
+    if (id.startsWith('_:b')) return await this.#store.get(id + iriParent); // anonymous node = get from cache
+    return (await this.#store.getData(
       id,
       context,
       iriParent,
@@ -466,7 +491,7 @@ export class CustomGetter {
     const result = children
       ? await Promise.all(
           children.map(async (res: object) => {
-            let resource: any = await store.get(res['@id']);
+            let resource: any = await this.#store.get(res['@id']);
             if (resource) return resource;
 
             // if not in cache, generate the basic resource
@@ -476,8 +501,11 @@ export class CustomGetter {
               this.clientContext,
               this.serverContext,
               this.parentId,
+              undefined,
+              undefined,
+              this.#store,
             ).getProxy();
-            await store.cacheResource(res['@id'], resource); // put it in cache
+            await this.#store.cacheResource(res['@id'], resource); // put it in cache
             return resource; // and return it
           }),
         )
@@ -542,7 +570,8 @@ export class CustomGetter {
   _isResolvableAsRdf(url: string): boolean {
     if (!url || url.startsWith('_:b')) return false;
     try {
-      const parsed = new URL(url, document.location.href);
+      // Only the path is read: any base will do when the platform has none
+      const parsed = new URL(url, platform.baseUrl || 'http://localhost/');
       const ext = parsed.pathname.split('.').pop()?.toLowerCase();
       if (ext && NON_RDF_EXTENSIONS.includes(ext)) return false;
       return true;
@@ -623,7 +652,7 @@ export class CustomGetter {
    * Remove the resource from the cache
    */
   async clearCache(): Promise<void> {
-    await store.clearCache(this.resourceId);
+    await this.#store.clearCache(this.resourceId);
   }
 
   getExpandedPredicate(property: string) {

@@ -1,5 +1,5 @@
 import jsonld from 'jsonld';
-import * as JSONLDContextParser from 'jsonld-context-parser';
+import type * as JSONLDContextParser from 'jsonld-context-parser';
 import PubSub from 'pubsub-js';
 import {
   AuthFetchResolver,
@@ -14,7 +14,7 @@ import {
   getRawContext,
   mergeContexts,
   normalizeContext,
-} from '../../../helpers.ts';
+} from '../../../store-helpers.ts';
 import type {
   CacheEntryStatus,
   CacheManagerInterface,
@@ -23,6 +23,13 @@ import type {
   CacheSubscriptionKind,
 } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
+import type { ContextSource } from '../../contexts/index.ts';
+import {
+  createContextParser,
+  jsonLdDocumentLoader,
+  registerContext as registerContextDocument,
+} from '../../contexts/index.ts';
+import { platform } from '../../platform/index.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
@@ -148,7 +155,7 @@ export class LdpStore implements IStore<Resource> {
       'Content-Type': 'application/ld+json',
       'Cache-Control': 'must-revalidate',
     };
-    this.contextParser = new JSONLDContextParser.ContextParser();
+    this.contextParser = createContextParser();
     // Create a headers-aware data fetcher for the search provider
     // This wrapper properly passes DSP headers for protected resource access
     const headersAwareDataFetcher = (
@@ -160,7 +167,9 @@ export class LdpStore implements IStore<Resource> {
         undefined, // context
         undefined, // parentId
         undefined, // localData
-        false, // forceFetch
+        // A protected resource is authorized by the headers of the request:
+        // what the cache got with other ones does not answer
+        customHeaders !== undefined, // forceFetch
         undefined, // serverPagination
         undefined, // serverSearch
         customHeaders, // headers - DSP headers for protected resources
@@ -168,6 +177,7 @@ export class LdpStore implements IStore<Resource> {
     };
     this.searchProvider = new SolidIndexingSearchProvider(
       headersAwareDataFetcher,
+      this,
     );
 
     if (this.storeOptions.fetchMethod) {
@@ -188,7 +198,7 @@ export class LdpStore implements IStore<Resource> {
       composed: true,
       detail: { store: this },
     });
-    window.dispatchEvent(event);
+    platform.appEvents.dispatchEvent(event);
   }
 
   /**
@@ -203,7 +213,7 @@ export class LdpStore implements IStore<Resource> {
     if (authElement) return Promise.resolve((authElement as any).session);
 
     // In the DOM but not defined yet: wait for its definition
-    const pending = document.querySelector(DEFAULT_AUTH_SELECTORS.join());
+    const pending = platform.querySelector(DEFAULT_AUTH_SELECTORS.join());
     if (!pending || customElements.get(pending.localName)) return undefined;
     return customElements
       .whenDefined(pending.localName)
@@ -231,6 +241,17 @@ export class LdpStore implements IStore<Resource> {
 
   disconnectedCallback() {
     this.cleanupAuth?.();
+  }
+
+  /**
+   * Answer a context URL with a document of the application instead of the
+   * network. The URL stays an identifier: it is not changed in the data.
+   *
+   * @param url - the URL of the context
+   * @param source - the document, or a function which gives it
+   */
+  registerContext(url: string, source: ContextSource) {
+    registerContextDocument(url, source);
   }
 
   /**
@@ -299,15 +320,17 @@ export class LdpStore implements IStore<Resource> {
     if (serverSearch) {
       key = appendServerSearchToIri(key, serverSearch);
     }
+    // Loads with different headers must not wait for the answer of each other
+    const loadKey = headers ? `${key} ${JSON.stringify(headers)}` : key;
     // A persistent cache is slow enough for another call to load the resource
     // while the cache is checked: get its result, not to fetch it a second time
     let loaded: { resource: any } | undefined;
-    const onReady = this.resolveResource(key, resource => {
+    const onReady = this.resolveResource(loadKey, resource => {
       loaded = { resource };
     });
-    document.addEventListener('resourceReady', onReady);
+    platform.events.addEventListener('resourceReady', onReady);
     try {
-      if (localData == null && !this.loadingList.has(key)) {
+      if (localData == null && !this.loadingList.has(loadKey)) {
         const status = await this.getCacheStatus(key);
         if (status === 'stale') {
           // Expired: fetch it again, and do not merge its content into the
@@ -323,19 +346,19 @@ export class LdpStore implements IStore<Resource> {
       // The cache is unusable: log the error and fetch the resource
       console.error(id, error);
     } finally {
-      document.removeEventListener('resourceReady', onReady);
+      platform.events.removeEventListener('resourceReady', onReady);
     }
     if (loaded && localData == null && !forceFetch) return loaded.resource;
     return new Promise(async resolve => {
       try {
-        document.addEventListener(
+        platform.events.addEventListener(
           'resourceReady',
-          this.resolveResource(key, resolve),
+          this.resolveResource(loadKey, resolve),
         );
 
         if (!bypassLoadingList) {
-          if (this.loadingList.has(key)) return;
-          this.loadingList.add(key);
+          if (this.loadingList.has(loadKey)) return;
+          this.loadingList.add(loadKey);
         }
 
         // Generate proxy
@@ -364,10 +387,15 @@ export class LdpStore implements IStore<Resource> {
             console.error(id, error);
           }
         if (!resource) {
-          this.loadingList.delete(key);
-          document.dispatchEvent(
+          this.loadingList.delete(loadKey);
+          platform.events.dispatchEvent(
             new CustomEvent('resourceReady', {
-              detail: { id: key, resource: null, fetchedResource: null },
+              detail: {
+                id: loadKey,
+                resource: null,
+                fetchedResource: null,
+                store: this,
+              },
             }),
           );
           return;
@@ -397,14 +425,15 @@ export class LdpStore implements IStore<Resource> {
           serverPagination,
           serverSearch,
         );
-        this.loadingList.delete(key);
+        this.loadingList.delete(loadKey);
         const finalResource = await this.get(key);
-        document.dispatchEvent(
+        platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: {
-              id: key,
+              id: loadKey,
               resource: finalResource,
               fetchedResource: resource,
+              store: this,
             },
           }),
         );
@@ -412,10 +441,15 @@ export class LdpStore implements IStore<Resource> {
         // Context parsing or caching failed: settle like a failed fetch does,
         // so that the callers and the loading list never stay stuck
         console.error(id, error);
-        this.loadingList.delete(key);
-        document.dispatchEvent(
+        this.loadingList.delete(loadKey);
+        platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
-            detail: { id: key, resource: null, fetchedResource: null },
+            detail: {
+              id: loadKey,
+              resource: null,
+              fetchedResource: null,
+              store: this,
+            },
           }),
         );
         resolve(null);
@@ -518,11 +552,16 @@ export class LdpStore implements IStore<Resource> {
       resources['@id'],
       clientContext,
       parentContext,
+      this,
     );
     await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
-    const flattenedResources: any = await jsonld.flatten(resources);
+    const flattenedResources: any = await jsonld.flatten(resources, undefined, {
+      documentLoader: jsonLdDocumentLoader,
+    });
     const compactedResources: any[] = await Promise.all(
-      flattenedResources.map(async r => jsonld.compact(await r, {})),
+      flattenedResources.map(async r =>
+        jsonld.compact(await r, {}, { documentLoader: jsonLdDocumentLoader }),
+      ),
     );
     // Only the fetched resource itself is a complete fetch: the other nodes of
     // the graph are partial data merged into what is cached, which must not
@@ -563,6 +602,7 @@ export class LdpStore implements IStore<Resource> {
         parentId,
         serverPagination,
         serverSearch,
+        this,
       ).getProxy();
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
@@ -863,7 +903,7 @@ export class LdpStore implements IStore<Resource> {
     let proxy = proxies.get(cached);
     if (!proxy) {
       const customGetter = await this.initGetter();
-      proxy = proxies.get(cached) ?? customGetter.fromCacheData(cached);
+      proxy = proxies.get(cached) ?? customGetter.fromCacheData(cached, this);
       proxies.set(cached, proxy);
     }
     return proxy;
@@ -1125,10 +1165,13 @@ export class LdpStore implements IStore<Resource> {
     let iri = normalizeContext(context, base_context).expandTerm(id); // expand if reduced ids
     if (!iri) return '';
     try {
-      const baseHref = document?.location?.href || '';
+      const baseHref = platform.baseUrl;
       const canUseParent = parentId && !parentId.startsWith('store://local');
-      const base = canUseParent ? new URL(parentId, baseHref).href : baseHref;
-      iri = new URL(iri, base).href;
+      const base = canUseParent
+        ? new URL(parentId, baseHref || undefined).href
+        : baseHref;
+      // An empty base would reject absolute IRIs too
+      iri = new URL(iri, base || undefined).href;
     } catch (err) {
       console.log('[LDPStore _getAbsoluteIri()]', err);
     }
@@ -1140,7 +1183,7 @@ export class LdpStore implements IStore<Resource> {
    */
   _getLanguage() {
     return (
-      localStorage.getItem('language') || window.navigator.language.slice(0, 2)
+      platform.storage.getItem('language') || platform.language.slice(0, 2)
     );
   }
 
@@ -1149,25 +1192,27 @@ export class LdpStore implements IStore<Resource> {
    * @param selectedLanguageCode
    */
   selectLanguage(selectedLanguageCode: string) {
-    localStorage.setItem('language', selectedLanguageCode);
+    platform.storage.setItem('language', selectedLanguageCode);
   }
 
   /**
-   * Resolve a resource
+   * Resolve a resource loaded by this store. The `resourceReady` events of all
+   * the stores share their target: the ones of the others are ignored, they
+   * answer the same address with their own fetch method.
    * @param id - id of the resource to resolve
    * @param resolve - callback function
    * @returns handler function
    */
   resolveResource = (id: string, resolve) => {
     const handler = event => {
-      if (event.detail.id === id) {
+      if (event.detail.store === this && event.detail.id === id) {
         if (event.detail.resource) {
           resolve(event.detail.resource);
         } else {
           resolve(event.detail.fetchedResource);
         }
         // TODO : callback
-        document.removeEventListener('resourceReady', handler);
+        platform.events.removeEventListener('resourceReady', handler);
       }
     };
     return handler;
