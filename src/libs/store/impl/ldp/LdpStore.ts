@@ -6,6 +6,10 @@ import {
 } from '../../auth/AuthFetchResolver.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
 import { appendServerSearchToIri } from '../../shared/options/server-search.ts';
+import {
+  type StoreSubscriber,
+  Subscriptions,
+} from '../../shared/subscriptions.ts';
 import type { IStore, Resource } from '../../shared/types.ts';
 
 import {
@@ -127,6 +131,7 @@ export class LdpStore implements IStore<Resource> {
   subscriptionIndex: Map<string, any>; // index of all the containers per resource
   subscriptionVirtualContainersIndex: Map<string, any>; // index of all the containers per resource
   loadingList: Set<string>;
+  readonly subscriptions = new Subscriptions();
   headers: object;
   fetch: (
     input: RequestInfo,
@@ -366,6 +371,7 @@ export class LdpStore implements IStore<Resource> {
         );
 
         let resource: any = null;
+        let failure: unknown;
         if (this._isLocalId(id)) {
           if (localData == null) localData = {};
           localData['@id'] = id;
@@ -381,9 +387,13 @@ export class LdpStore implements IStore<Resource> {
                 serverPagination,
                 serverSearch,
                 headers,
+                error => {
+                  failure = error;
+                },
               ));
           } catch (error) {
             console.error(id, error);
+            failure = error;
           }
         if (!resource) {
           this.loadingList.delete(loadKey);
@@ -393,6 +403,7 @@ export class LdpStore implements IStore<Resource> {
                 id: loadKey,
                 resource: null,
                 fetchedResource: null,
+                error: failure,
                 store: this,
               },
             }),
@@ -447,6 +458,7 @@ export class LdpStore implements IStore<Resource> {
               id: loadKey,
               resource: null,
               fetchedResource: null,
+              error,
               store: this,
             },
           }),
@@ -454,6 +466,36 @@ export class LdpStore implements IStore<Resource> {
         resolve(null);
       }
     });
+  }
+
+  subscribe(id: string, callback: StoreSubscriber): () => void {
+    return this.subscriptions.subscribe(id, callback);
+  }
+
+  /**
+   * Resource from the cache, or fetched. Unlike `getData`, which resolves with
+   * null, it rejects when the resource cannot be loaded.
+   *
+   * @param id - id of the resource
+   * @returns the resource, null when there is none
+   */
+  async loadResource(id: string): Promise<Resource | null> {
+    // A local resource only exists once set: `getData` would create it
+    if (this._isLocalId(id)) return this.get(id);
+
+    let failure: unknown;
+    const listener = (event: Event) => {
+      const { detail } = event as CustomEvent;
+      if (detail.store === this && detail.id === id) failure = detail.error;
+    };
+    platform.events.addEventListener('resourceReady', listener);
+    try {
+      const resource = await this.getData(id);
+      if (failure) throw failure;
+      return resource ?? null;
+    } finally {
+      platform.events.removeEventListener('resourceReady', listener);
+    }
   }
 
   async fetchAuthn(iri: string, options: any) {
@@ -470,6 +512,8 @@ export class LdpStore implements IStore<Resource> {
    * @param idParent - id of the caller resource. Needed to expand id
    * @param serverPagination - Server pagination query params
    * @param serverSearch - Server search query params
+   * @param headers - additional headers of the request
+   * @param onFailure - told why there is no data, unless it does not exist
    * @returns data in json
    */
   async fetchData(
@@ -479,6 +523,7 @@ export class LdpStore implements IStore<Resource> {
     serverPagination?: ServerPaginationOptions,
     serverSearch?: ServerSearchOptions,
     headers?: object,
+    onFailure?: (error: Error) => void,
   ) {
     this._dataRequested = true;
     let iri = this._getAbsoluteIri(id, context, parentId);
@@ -506,7 +551,11 @@ export class LdpStore implements IStore<Resource> {
       headers: requestHeaders,
       credentials: 'include',
     }).then(response => {
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status !== 404 && response.status !== 410)
+          onFailure?.(new Error(`HTTP ${response.status}`));
+        return;
+      }
       const contentType = (
         response.headers.get('content-type') || ''
       ).toLowerCase();
@@ -514,6 +563,7 @@ export class LdpStore implements IStore<Resource> {
         console.warn(
           `Store: skipping non-RDF response (${contentType}) for ${iri}`,
         );
+        onFailure?.(new Error(`Non-RDF response (${contentType})`));
         return;
       }
       return response.json();
@@ -830,6 +880,7 @@ export class LdpStore implements IStore<Resource> {
   notifyResources(resourceIds: string[]) {
     resourceIds = [...new Set(resourceIds)]; // remove duplicates
     for (const id of resourceIds) PubSub.publish(id);
+    this.subscriptions.notify(resourceIds);
   }
 
   /**
@@ -1005,6 +1056,12 @@ export class LdpStore implements IStore<Resource> {
       'virtualContainer',
       expandedId,
     );
+
+    if (deleted.ok) {
+      await this.cache.delete(expandedId);
+      // Not published to the components, which do not expect it
+      this.subscriptions.notify([expandedId]);
+    }
 
     this.refreshResources([...resourcesToNotify, ...resourcesToRefresh]).then(
       resourceIds => this.notifyResources(resourceIds),
