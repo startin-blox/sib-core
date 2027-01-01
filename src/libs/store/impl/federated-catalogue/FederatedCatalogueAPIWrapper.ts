@@ -1,5 +1,6 @@
 /*based on https://github.com/balessan/federated-api/blob/main/src/get.py */
 
+import { platform } from '../../platform/index.ts';
 import type { SelfDescription } from './SelfDescription.d.ts';
 
 export interface KeycloakLoginOptions {
@@ -99,7 +100,10 @@ export class FederatedCatalogueAPIWrapper {
   private saveTokenState(): void {
     if (this.tokenState) {
       try {
-        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.tokenState));
+        platform.storage.setItem(
+          this.STORAGE_KEY,
+          JSON.stringify(this.tokenState),
+        );
         console.log(
           '💾 [FederatedCatalogueAPIWrapper] Token state saved to localStorage',
         );
@@ -114,7 +118,7 @@ export class FederatedCatalogueAPIWrapper {
    */
   private loadTokenState(): void {
     try {
-      const stored = localStorage.getItem(this.STORAGE_KEY);
+      const stored = platform.storage.getItem(this.STORAGE_KEY);
       if (stored) {
         this.tokenState = JSON.parse(stored);
         console.log(
@@ -141,7 +145,7 @@ export class FederatedCatalogueAPIWrapper {
   private clearTokenState(): void {
     this.tokenState = null;
     try {
-      localStorage.removeItem(this.STORAGE_KEY);
+      platform.storage.removeItem(this.STORAGE_KEY);
       console.log('🗑️ [FederatedCatalogueAPIWrapper] Token state cleared');
     } catch (error) {
       console.error('Failed to clear token state from localStorage:', error);

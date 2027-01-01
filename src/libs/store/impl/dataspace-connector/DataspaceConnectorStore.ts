@@ -3,6 +3,7 @@ import { AuthFetchResolver } from '../../auth/AuthFetchResolver.ts';
 import { LocalKeycloakAuthManager } from '../../auth/LocalKeycloakAuthManager.ts';
 import type { CacheManagerInterface } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
+import { platform } from '../../platform/index.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
 import type { IStore, Resource, StoreConfig } from '../../shared/types.ts';
@@ -1285,7 +1286,7 @@ export class DataspaceConnectorStore implements IStore<Resource> {
         // 1) Try sib-auth linked provider first (preferred approach)
         if (this.config.linkedProviderId) {
           try {
-            const sibAuth = document.querySelector('sib-auth-oidc') as any;
+            const sibAuth = platform.querySelector('sib-auth-oidc') as any;
             if (sibAuth?.getLinkedToken) {
               const linkedToken = await sibAuth.getLinkedToken(
                 this.config.linkedProviderId,
@@ -2507,11 +2508,11 @@ export class DataspaceConnectorStore implements IStore<Resource> {
   }
 
   _getLanguage(): string {
-    return localStorage.getItem('language') || 'en';
+    return platform.storage.getItem('language') || 'en';
   }
 
   selectLanguage(selectedLanguageCode: string): void {
-    localStorage.setItem('language', selectedLanguageCode);
+    platform.storage.setItem('language', selectedLanguageCode);
   }
 
   subscribeResourceTo(_resourceId: string, _nestedResourceId: string): void {

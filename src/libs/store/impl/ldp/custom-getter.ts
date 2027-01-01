@@ -2,7 +2,7 @@ import {
   getRawContext,
   mergeContexts,
   normalizeContext,
-} from '../../../helpers.ts';
+} from '../../../store-helpers.ts';
 import { platform } from '../../platform/index.ts';
 import type { Resource } from '../../shared/types.ts';
 import { StoreService } from '../../storeService.ts';

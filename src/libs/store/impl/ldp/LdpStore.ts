@@ -1,5 +1,5 @@
 import jsonld from 'jsonld';
-import * as JSONLDContextParser from 'jsonld-context-parser';
+import type * as JSONLDContextParser from 'jsonld-context-parser';
 import PubSub from 'pubsub-js';
 import {
   AuthFetchResolver,
@@ -14,7 +14,7 @@ import {
   getRawContext,
   mergeContexts,
   normalizeContext,
-} from '../../../helpers.ts';
+} from '../../../store-helpers.ts';
 import type {
   CacheEntryStatus,
   CacheManagerInterface,

@@ -1,5 +1,6 @@
 import { type User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
 import type { LocalKeycloakConfig } from '../impl/dataspace-connector/types.ts';
+import { platform } from '../platform/index.ts';
 
 /**
  * Manages silent OIDC authentication with a local participant Keycloak.
@@ -38,10 +39,13 @@ export class LocalKeycloakAuthManager {
   }
 
   private async _doInitialize(): Promise<void> {
+    // Silent auth runs in an iframe: without a page there is no token to get
+    if (!platform.hasPage) return;
+
     // Use configured silentRedirectUri or default to same origin
     const silentRedirectUri =
       this.config.silentRedirectUri ||
-      `${window.location.origin}/silent-callback.html`;
+      `${new URL(platform.baseUrl).origin}/silent-callback.html`;
 
     console.log('[LocalKeycloakAuth] Initializing with config:', {
       authority: this.config.authority,
@@ -61,7 +65,7 @@ export class LocalKeycloakAuthManager {
       // Use localStorage with a distinct prefix to avoid collisions
       // with the main governance OIDC session
       userStore: new WebStorageStateStore({
-        store: window.localStorage,
+        store: platform.storage as Storage,
         prefix: 'local_kc.',
       }),
       // PKCE is enabled by default in oidc-client-ts for public clients
