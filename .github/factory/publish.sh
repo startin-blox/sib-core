@@ -41,4 +41,7 @@ else
   fail "the branch \`$branch\` was pushed, but the PR could not be opened. Check that Actions may create pull requests"
 fi
 # Pushes made with the workflow token do not start CI, so start it here. A person's push does.
-[ -z "${RUN_URL:-}" ] || gh workflow run ci.yml --ref "$branch"
+if [ -n "${RUN_URL:-}" ]; then
+  gh workflow run ci.yml --ref "$branch"
+  gh workflow run security.yml --ref "$branch" || echo "::warning::The security checks did not start"
+fi

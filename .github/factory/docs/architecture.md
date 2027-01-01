@@ -57,6 +57,7 @@ A pending run that GitHub drops loses nothing: the label is still there, and the
 |---|---|
 | `workflows/factory.yml` | The three jobs |
 | `workflows/ci.yml` | Checks for every PR, with Cypress split in four |
+| `workflows/security.yml` | Dependencies, code and workflows: refuses the problems a change adds |
 | `budget.mjs` | Monthly budget, pause switch, limit for this run |
 | `pick.mjs` | Chooses the issue and the model |
 | `AGENT.md` | The agent's instructions |
