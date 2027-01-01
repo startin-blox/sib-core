@@ -86,11 +86,14 @@ export const SolidForm = {
     return 'solid-set-default';
   },
   async fetchData(value: string): Promise<void> {
-    const loading = {};
-    this.loading = loading;
-    try {
+    const load = async () => {
       await StoreMixin.fetchData.call(this, value);
       await this.rendering; // the widgets must have the values of the resource
+    };
+    const loading = load();
+    this.loading = loading;
+    try {
+      await loading;
     } finally {
       if (this.loading === loading) this.loading = null;
     }
@@ -98,6 +101,17 @@ export const SolidForm = {
   updateDOM(): Promise<void> {
     this.rendering = StoreMixin.updateDOM.call(this);
     return this.rendering;
+  },
+  /**
+   * Wait until the form can be sent: before, its values and the request to
+   * send are not known.
+   * @returns false if nothing must be sent, because it was asked before the
+   * stored values of an edition form were displayed
+   */
+  async waitForLoading(): Promise<boolean> {
+    if (!this.loading) return true;
+    while (this.loading) await this.loading.catch(() => {});
+    return !this.resource || !!this.resource.isContainer?.();
   },
   /**
    * Items of the list stored at `path`, or null if it is a container. They are
@@ -255,8 +269,7 @@ export const SolidForm = {
     );
   },
   async save() {
-    // the values of the form, and the request to send, are not known yet
-    if (this.loading) return;
+    if (this.loading && !(await this.waitForLoading())) return;
     this.toggleLoaderHidden(false);
     this.hideError();
     const resource = await this.getFormValue();
@@ -291,7 +304,13 @@ export const SolidForm = {
     return saved;
   },
   async submitForm(): Promise<void> {
-    if (this.loading) return; // do not reset the form nor leave it
+    if (this.loading) {
+      if (this.isWaitingToSubmit) return; // one click is enough
+      this.isWaitingToSubmit = true;
+      const canSubmit = await this.waitForLoading();
+      this.isWaitingToSubmit = false;
+      if (!canSubmit) return; // do not reset the form nor leave it
+    }
     let id: string;
     const submitted = JSON.stringify(this.value);
     try {

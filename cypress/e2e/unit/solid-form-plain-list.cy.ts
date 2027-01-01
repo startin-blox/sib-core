@@ -218,6 +218,35 @@ describe('solid-form with a plain list', () => {
     }
   }
 
+  it('creates one resource when submitted while the container is loading', () => {
+    let respond: () => void;
+    const response = new Promise<void>(resolve => {
+      respond = resolve;
+    });
+    const slowUrl = '/examples/data/plain-list/users.jsonld';
+    cy.intercept('GET', `**${slowUrl}`, async request => {
+      await response;
+      request.reply({
+        headers: { 'content-type': 'application/ld+json' },
+        body: {
+          '@context': context,
+          '@id': slowUrl,
+          '@type': 'ldp:Container',
+          'ldp:contains': [],
+        },
+      });
+    });
+    createForm(widgets['multiple texts'].attributes, slowUrl);
+    submit();
+    submit();
+    cy.wait(500);
+    cy.get('@save.all').should('have.length', 0);
+    cy.then(() => respond());
+    savedSkills([], 'POST');
+    cy.wait(500);
+    cy.get('@save.all').should('have.length', 1);
+  });
+
   it('still creates a resource once the container is loaded', () => {
     createForm(widgets['multiple texts'].attributes, usersUrl);
     cy.get('#x solid-multiple-form > button').should('exist');
