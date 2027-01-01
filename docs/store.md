@@ -120,6 +120,8 @@ StoreService.init({
 });
 ```
 
+Importing the package creates the default store, so `init` applies its `options` to the store which already exists. It must therefore be called **before any data is requested**, otherwise it keeps the store as it is and warns with `console.warn` that it did not apply its options. This is the way to choose the cache of the default store, with `options.cacheManager` — see [Persistent cache (IndexedDBCacheManager)](#persistent-cache-indexeddbcachemanager).
+
 #### `getInstance(): IStore<any>`
 
 Get the current store instance. Creates a default LDP store if none exists.
@@ -730,6 +732,27 @@ StoreService.init({
   options: { cacheManager: cache },
 });
 ```
+
+`StoreService.init` is the way to choose the cache of the default store. Importing the package creates that store, so `init` must be called **before any data is requested** — right after the import, before the components are loaded:
+
+```html
+<script type="module">
+  import {
+    IndexedDBCacheManager,
+    StoreService,
+    StoreType,
+  } from '../dist/store.js';
+
+  StoreService.init({
+    type: StoreType.LDP,
+    options: { cacheManager: new IndexedDBCacheManager() },
+  });
+
+  await import('../dist/index.js'); // the components, which request their data
+</script>
+```
+
+Called later, `init` keeps the store as it is and warns with `console.warn` that it did not apply its options; replacing the cache then would lose the resources which are already loaded. An application which never calls `init` keeps the in-memory cache.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|

@@ -90,14 +90,60 @@ export class StoreService {
 
   /**
    * Initialize the store service with a specific configuration.
-   * This method is kept for backward compatibility and creates the 'default' store.
+   * Importing the package creates the default store: when it already exists,
+   * its options are taken by that instance instead of being ignored, which is
+   * how an application chooses the cache of the default store.
    * @param config
    * @returns
    */
   public static init(config?: StoreConfig): void {
     const storeConfig = config ?? { type: StoreType.LDP };
-    StoreService.addStore(StoreService.defaultStoreName, storeConfig);
-    StoreService.setDefaultStore(StoreService.defaultStoreName);
+    const name = StoreService.defaultStoreName;
+    const existing = StoreService.stores.get(name);
+
+    if (
+      existing &&
+      existing.config.type === storeConfig.type &&
+      typeof existing.store.applyOptions === 'function'
+    ) {
+      StoreService.applyOptionsTo(name, existing, storeConfig);
+      return;
+    }
+
+    StoreService.addStore(name, storeConfig);
+    StoreService.setDefaultStore(name);
+  }
+
+  /**
+   * Apply the options of a configuration to a store which already exists, and
+   * warn about the ones which could not be applied.
+   * @private
+   * @param name - the name of the store.
+   * @param instance - the store which already exists and its configuration.
+   * @param config - the configuration given to `init`.
+   */
+  private static applyOptionsTo(
+    name: string,
+    instance: StoreInstance,
+    config: StoreConfig,
+  ): void {
+    const options = config.options;
+    if (!options || Object.keys(options).length === 0) {
+      instance.config = config;
+      return;
+    }
+
+    const ignored = instance.store.applyOptions?.(options) ?? [];
+    if (ignored.length > 0) {
+      StoreService.logWarning(
+        `init() did not apply ${ignored.join(', ')} to the "${name}" store, which already exists. Call it before any data is requested.`,
+      );
+    }
+
+    const applied = Object.fromEntries(
+      Object.entries(options).filter(([option]) => !ignored.includes(option)),
+    );
+    instance.config = { ...config, options: applied };
   }
 
   /**
