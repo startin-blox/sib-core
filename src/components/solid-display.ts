@@ -13,7 +13,7 @@ import { SorterMixin } from '../mixins/sorterMixin.ts';
 import { StoreMixin } from '../mixins/storeMixin.ts';
 import { WidgetMixin } from '../mixins/widgetMixin.ts';
 
-import { html, render } from 'lit';
+import { html, nothing, render } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import type { PostProcessorRegistry } from '../libs/PostProcessorRegistry.ts';
 import { trackRenderAsync } from '../logger.ts';
@@ -105,6 +105,11 @@ export const SolidDisplay = {
       const resource = { '@id': resourceId };
       this.goToNext(resource);
     }
+  },
+  clearRendered(div: HTMLElement): void {
+    // An index search renders its results without a resource
+    if (this.element.getAttribute('filtered-on') !== 'index')
+      render(nothing, div);
   },
   /**
    * Returns template of a child element (resource)

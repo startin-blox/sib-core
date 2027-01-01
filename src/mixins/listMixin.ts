@@ -44,6 +44,8 @@ const ListMixin = {
     const listPostProcessorsCopy = this.listPostProcessors.deepCopy();
     const div = this.div;
     if (!(await this.resource)) {
+      // Do not keep showing a resource which was removed from the store
+      this.clearRendered?.(div);
       console.warn('[ListMixin] No resource to populate');
       return;
     }

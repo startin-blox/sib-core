@@ -128,6 +128,8 @@ export interface IStore<T> {
    * when it cannot be loaded.
    */
   loadResource?(id: string): Promise<Resource | null>;
+  /** True when the cached data of the resource is out of date */
+  isStale?(id: string): boolean;
   /**
    * Takes the options of a `StoreService.init` call made after the store was
    * created, and returns the names of the options it could not apply.

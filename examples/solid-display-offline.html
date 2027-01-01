@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+    <title>SIB test: offline reads</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+
+  <script type="module">
+    import {
+      IndexedDBCacheManager,
+      StoreService,
+      StoreType,
+    } from '../dist/store.js';
+
+    // Choose the cache before the components are loaded and request their data.
+    // The data expires at once: each load asks the server, and the cached copy
+    // is shown meanwhile, or when the server cannot be reached
+    StoreService.init({
+      type: StoreType.LDP,
+      options: {
+        cacheManager: new IndexedDBCacheManager({
+          databaseName: 'offline-example',
+          maxAge: 0,
+        }),
+        readPolicy: 'stale-while-revalidate',
+      },
+    });
+    await import('../dist/index.js');
+  </script>
+
+  <body>
+    <solid-display
+      data-src="/examples/data/list/users/users.jsonld"
+      fields="name"
+    ></solid-display>
+  </body>
+</html>
