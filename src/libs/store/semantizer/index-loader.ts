@@ -10,11 +10,27 @@ import type {
 } from '@semantizer/types';
 import { LoaderBase } from '@semantizer/util-loader-base';
 import { contextDocumentLoader } from '../contexts/index.ts';
-import { StoreService } from '../storeService.ts';
-import { indexLoadFailure, readIndexAnswer } from './index-load-failure.ts';
+import {
+  type IndexLoadFailureListener,
+  indexLoadFailure,
+  readIndexAnswer,
+} from './index-load-failure.ts';
+import type { IndexStore } from './index-store.ts';
 
 export default class IndexLoader extends LoaderBase implements Loader {
   private customHeaders: Record<string, string> = {};
+
+  /**
+   * @param getStore - the store which asks for the indexes, looked up on each
+   * load to avoid circular dependency issues
+   * @param onFailure - told about the loads which fail
+   */
+  constructor(
+    private getStore: () => IndexStore,
+    private onFailure?: IndexLoadFailureListener,
+  ) {
+    super();
+  }
 
   override getLoggingComponent(): LoggingComponent {
     return {
@@ -41,19 +57,21 @@ export default class IndexLoader extends LoaderBase implements Loader {
   }
 
   public async load(uri: string): Promise<DatasetCoreRdfjs<Quad, Quad>> {
-    // Get store instance lazily to avoid circular dependency issues
-    const store = StoreService.getInstance();
+    const store = this.getStore();
     // Merge store headers with custom DSP headers
     const headers = { ...store.headers, ...this.customHeaders };
     console.log('[IndexLoader] Loading URI:', uri);
     console.log('[IndexLoader] Custom headers:', this.customHeaders);
     console.log('[IndexLoader] Final headers:', headers);
-    const { response, text: responseText } = await readIndexAnswer(uri, () =>
-      store.fetchAuthn(uri, {
-        method: 'GET',
-        headers: headers,
-        credentials: 'include',
-      }),
+    const { response, text: responseText } = await readIndexAnswer(
+      uri,
+      () =>
+        store.fetchAuthn(uri, {
+          method: 'GET',
+          headers: headers,
+          credentials: 'include',
+        }),
+      this.onFailure,
     );
 
     const input = new Readable({
@@ -85,7 +103,12 @@ export default class IndexLoader extends LoaderBase implements Loader {
         console.error('[IndexLoader] Error loading quads', error);
         if (settled) return;
         reject(
-          indexLoadFailure(uri, response, 'the answer is not a JSON-LD index'),
+          indexLoadFailure(
+            uri,
+            response,
+            'the answer is not a JSON-LD index',
+            this.onFailure,
+          ),
         );
       });
     });

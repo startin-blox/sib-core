@@ -404,6 +404,14 @@ async queryIndex(options: IndexQueryOptions): Promise<any[]>
 async queryIndexConjunction(options: ConjunctionQueryOptions): Promise<any[]>
 ```
 
+## Identity and headers of a search
+
+The profile, the indexes and the resources of a search are asked for with the
+`fetchMethod` of the store which runs it, and with its `dspHeaders` only. Two
+searches, in one store or in several, share neither. A search with `dspHeaders`
+asks again for the resources the store has already cached. The cache itself
+stays one per store: the resources a search gives are the ones of that cache.
+
 ## Failures of an index load
 
 The load of an index fails when the answer is not a success (404, 403, …), or
@@ -428,8 +436,8 @@ The index http://example.com/3DObjects-title-index.jsonld could not be loaded: H
 ```
 
 `queryIndexConjunction()` rejects as soon as the query of one of its fields
-does. Two searches that run at the same time on different indexes do not
-disturb each other.
+does. Two searches that run at the same time do not disturb each other, even on
+the same index.
 
 Callers must handle the rejection: `solid-display` hides its loader and adds no
 result, and the prompt search answers with the status `error`.

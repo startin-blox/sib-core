@@ -167,7 +167,9 @@ export class LdpStore implements IStore<Resource> {
         undefined, // context
         undefined, // parentId
         undefined, // localData
-        false, // forceFetch
+        // A protected resource is authorized by the headers of the request:
+        // what the cache got with other ones does not answer
+        customHeaders !== undefined, // forceFetch
         undefined, // serverPagination
         undefined, // serverSearch
         customHeaders, // headers - DSP headers for protected resources
@@ -175,6 +177,7 @@ export class LdpStore implements IStore<Resource> {
     };
     this.searchProvider = new SolidIndexingSearchProvider(
       headersAwareDataFetcher,
+      this,
     );
 
     if (this.storeOptions.fetchMethod) {
@@ -317,15 +320,17 @@ export class LdpStore implements IStore<Resource> {
     if (serverSearch) {
       key = appendServerSearchToIri(key, serverSearch);
     }
+    // Loads with different headers must not wait for the answer of each other
+    const loadKey = headers ? `${key} ${JSON.stringify(headers)}` : key;
     // A persistent cache is slow enough for another call to load the resource
     // while the cache is checked: get its result, not to fetch it a second time
     let loaded: { resource: any } | undefined;
-    const onReady = this.resolveResource(key, resource => {
+    const onReady = this.resolveResource(loadKey, resource => {
       loaded = { resource };
     });
     platform.events.addEventListener('resourceReady', onReady);
     try {
-      if (localData == null && !this.loadingList.has(key)) {
+      if (localData == null && !this.loadingList.has(loadKey)) {
         const status = await this.getCacheStatus(key);
         if (status === 'stale') {
           // Expired: fetch it again, and do not merge its content into the
@@ -348,12 +353,12 @@ export class LdpStore implements IStore<Resource> {
       try {
         platform.events.addEventListener(
           'resourceReady',
-          this.resolveResource(key, resolve),
+          this.resolveResource(loadKey, resolve),
         );
 
         if (!bypassLoadingList) {
-          if (this.loadingList.has(key)) return;
-          this.loadingList.add(key);
+          if (this.loadingList.has(loadKey)) return;
+          this.loadingList.add(loadKey);
         }
 
         // Generate proxy
@@ -382,11 +387,11 @@ export class LdpStore implements IStore<Resource> {
             console.error(id, error);
           }
         if (!resource) {
-          this.loadingList.delete(key);
+          this.loadingList.delete(loadKey);
           platform.events.dispatchEvent(
             new CustomEvent('resourceReady', {
               detail: {
-                id: key,
+                id: loadKey,
                 resource: null,
                 fetchedResource: null,
                 store: this,
@@ -420,12 +425,12 @@ export class LdpStore implements IStore<Resource> {
           serverPagination,
           serverSearch,
         );
-        this.loadingList.delete(key);
+        this.loadingList.delete(loadKey);
         const finalResource = await this.get(key);
         platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: {
-              id: key,
+              id: loadKey,
               resource: finalResource,
               fetchedResource: resource,
               store: this,
@@ -436,11 +441,11 @@ export class LdpStore implements IStore<Resource> {
         // Context parsing or caching failed: settle like a failed fetch does,
         // so that the callers and the loading list never stay stuck
         console.error(id, error);
-        this.loadingList.delete(key);
+        this.loadingList.delete(loadKey);
         platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: {
-              id: key,
+              id: loadKey,
               resource: null,
               fetchedResource: null,
               store: this,
