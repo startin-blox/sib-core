@@ -60,33 +60,25 @@ describe('EdcAssetsDisplay', () => {
   });
 
   it('sends correct EDC v3 API request', () => {
-    let requestCapture: any;
-
-    cy.intercept('POST', '**/management/v3/assets/request', req => {
-      requestCapture = req;
-      req.reply({
-        fixture: 'edc-assets.json',
-        headers: { 'content-type': 'application/json' },
-      });
+    cy.intercept('POST', '**/management/v3/assets/request', {
+      fixture: 'edc-assets.json',
+      headers: { 'content-type': 'application/json' },
     }).as('edcAssets');
 
     cy.reload();
 
     // Wait for request to be made and validate structure
-    cy.then(() => {
-      expect(requestCapture).to.not.be.undefined;
-      expect(requestCapture.method).to.equal('POST');
-      expect(requestCapture.headers).to.have.property(
-        'x-api-key',
-        'test-api-key',
-      );
-      expect(requestCapture.headers).to.have.property(
+    cy.wait('@edcAssets').then(({ request }) => {
+      expect(request).to.not.be.undefined;
+      expect(request.method).to.equal('POST');
+      expect(request.headers).to.have.property('x-api-key', 'test-api-key');
+      expect(request.headers).to.have.property(
         'content-type',
         'application/json',
       );
 
       // Verify QuerySpec structure
-      const body = requestCapture.body;
+      const body = request.body;
       expect(body).to.have.property('@type', 'QuerySpec');
       expect(body).to.have.property('offset', 0);
       expect(body).to.have.property('limit', 50);
@@ -114,6 +106,7 @@ describe('EdcAssetsDisplay', () => {
     }).as('edcAssetsError');
 
     cy.reload();
+    cy.wait('@edcAssetsError');
 
     // The component shows empty state when API fails (rather than error state)
     cy.get('.empty', { timeout: 10000 })
@@ -129,6 +122,7 @@ describe('EdcAssetsDisplay', () => {
     }).as('edcAssetsEmpty');
 
     cy.reload();
+    cy.wait('@edcAssetsEmpty');
 
     cy.get('.empty', { timeout: 10000 })
       .should('be.visible')
@@ -143,6 +137,7 @@ describe('EdcAssetsDisplay', () => {
     }).as('edcAssetsData');
 
     cy.reload();
+    cy.wait('@edcAssetsData');
 
     cy.get('.edc-asset-item[data-asset-id="test-asset-1"]', {
       timeout: 10000,
