@@ -40,6 +40,11 @@ async function isStoredContainer(
 
 /** Widgets which take the items of a list as their value */
 const LIST_WIDGET = /^solid-(.*-)?(multiple|multipleselect|checkboxes)(-|$)/;
+/**
+ * Form which creates or edits a resource.
+ *
+ * @demo examples/solid-form.html
+ */
 export const SolidForm = {
   name: 'solid-form',
   use: [WidgetMixin, StoreMixin, NextMixin, ValidationMixin],

@@ -1,0 +1,5548 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "src/components/dsp-catalog-display.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "DspCatalogDisplay",
+          "tagName": "dsp-catalog-display",
+          "summary": "Shows the datasets of several providers in one catalogue, through an Eclipse Dataspace Connector, and negotiates access to them.",
+          "mixins": [
+            {
+              "name": "WidgetMixin",
+              "module": "src/mixins/widgetMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "api-gateway",
+              "fieldName": "apiGateway",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "api-key",
+              "fieldName": "apiKey",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "consumer-connector",
+              "fieldName": "consumerConnector",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "default-widget",
+              "fieldName": "defaultWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'edc-federated-dataset-item'"
+            },
+            {
+              "name": "fields",
+              "fieldName": "fields",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "providers",
+              "fieldName": "providers",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "show-provider-filter",
+              "fieldName": "showProviderFilter",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "true"
+            },
+            {
+              "name": "show-stats",
+              "fieldName": "showStats",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "true"
+            }
+          ],
+          "events": [],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/edc/catalog-demo.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "dsp-catalog-display",
+          "declaration": {
+            "name": "DspCatalogDisplay",
+            "module": "src/components/dsp-catalog-display.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/edc-assets-display.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "EdcAssetsDisplay",
+          "tagName": "edc-assets-display",
+          "summary": "Lists the assets of an Eclipse Dataspace Connector.",
+          "mixins": [
+            {
+              "name": "WidgetMixin",
+              "module": "src/mixins/widgetMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "api-key",
+              "fieldName": "apiKey",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "connector-uri",
+              "fieldName": "connectorUri",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "default-widget",
+              "fieldName": "defaultWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'edc-asset-item'"
+            },
+            {
+              "name": "fields",
+              "fieldName": "fields",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            }
+          ],
+          "events": [],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/edc/assets-display.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "edc-assets-display",
+          "declaration": {
+            "name": "EdcAssetsDisplay",
+            "module": "src/components/edc-assets-display.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-ac-checker.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidAcChecker",
+          "tagName": "solid-ac-checker",
+          "summary": "Shows its content only if the user has, or does not have, a permission on a resource.",
+          "mixins": [
+            {
+              "name": "StoreMixin",
+              "module": "src/mixins/storeMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            },
+            {
+              "name": "ServerPaginationMixin",
+              "module": "src/mixins/serverPaginationMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "array-field",
+              "fieldName": "arrayField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-index",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-on",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "limit",
+              "fieldName": "limit",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "loader-id",
+              "fieldName": "loaderId",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "nested-field",
+              "fieldName": "nestedField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "no-permission",
+              "fieldName": "noPermission",
+              "type": {
+                "text": "string"
+              },
+              "default": "''"
+            },
+            {
+              "name": "no-render",
+              "fieldName": "noRender",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "offset",
+              "fieldName": "offset",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "page-count",
+              "fieldName": "pageCount",
+              "type": {
+                "text": "number"
+              },
+              "default": "1000",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "page-number",
+              "fieldName": "pageNumber",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "permission",
+              "fieldName": "permission",
+              "type": {
+                "text": "string"
+              },
+              "default": "''"
+            },
+            {
+              "name": "predicate-name",
+              "fieldName": "predicateName",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-method",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            }
+          ],
+          "events": [
+            {
+              "name": "populate",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/solid-ac-checker.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-ac-checker",
+          "declaration": {
+            "name": "SolidAcChecker",
+            "module": "src/components/solid-ac-checker.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-delete.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidDelete",
+          "tagName": "solid-delete",
+          "summary": "Button which deletes a resource.",
+          "mixins": [
+            {
+              "name": "NextMixin",
+              "module": "src/mixins/nextMixin.ts"
+            },
+            {
+              "name": "ValidationMixin",
+              "module": "src/mixins/validationMixin.ts"
+            },
+            {
+              "name": "TranslationMixin",
+              "module": "src/mixins/translationMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "confirmation-cancel-class",
+              "fieldName": "confirmationCancelClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-cancel-text",
+              "fieldName": "confirmationCancelText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-message",
+              "fieldName": "confirmationMessage",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-class",
+              "fieldName": "confirmationSubmitClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-text",
+              "fieldName": "confirmationSubmitText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-type",
+              "fieldName": "confirmationType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-widget",
+              "fieldName": "confirmationWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "data-label",
+              "fieldName": "dataLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "next",
+              "fieldName": "next",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "NextMixin",
+                "module": "src/mixins/nextMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            }
+          ],
+          "events": [
+            {
+              "name": "requestNavigation",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "resourceDeleted",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "save",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/solid-delete.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-delete",
+          "declaration": {
+            "name": "SolidDelete",
+            "module": "src/components/solid-delete.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-display.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidDisplay",
+          "tagName": "solid-display",
+          "summary": "Displays a resource, or each resource of a container, with widgets. Lists can be filtered, sorted, grouped and paginated.",
+          "mixins": [
+            {
+              "name": "WidgetMixin",
+              "module": "src/mixins/widgetMixin.ts"
+            },
+            {
+              "name": "ListMixin",
+              "module": "src/mixins/listMixin.ts"
+            },
+            {
+              "name": "StoreMixin",
+              "module": "src/mixins/storeMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            },
+            {
+              "name": "ServerPaginationMixin",
+              "module": "src/mixins/serverPaginationMixin.ts"
+            },
+            {
+              "name": "PaginateMixin",
+              "module": "src/mixins/paginateMixin.ts"
+            },
+            {
+              "name": "GrouperMixin",
+              "module": "src/mixins/grouperMixin.ts"
+            },
+            {
+              "name": "CounterMixin",
+              "module": "src/mixins/counterMixin.ts"
+            },
+            {
+              "name": "HighlighterMixin",
+              "module": "src/mixins/highlighterMixin.ts"
+            },
+            {
+              "name": "FilterMixin",
+              "module": "src/mixins/filterMixin.ts"
+            },
+            {
+              "name": "SorterMixin",
+              "module": "src/mixins/sorterMixin.ts"
+            },
+            {
+              "name": "RequiredMixin",
+              "module": "src/mixins/requiredMixin.ts"
+            },
+            {
+              "name": "FederationMixin",
+              "module": "src/mixins/federationMixin.ts"
+            },
+            {
+              "name": "NextMixin",
+              "module": "src/mixins/nextMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "action-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "addable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "alt-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "array-field",
+              "fieldName": "arrayField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "autocomplete-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "child-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "class-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "counter-template",
+              "fieldName": "counterTemplate",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "CounterMixin",
+                "module": "src/mixins/counterMixin.ts"
+              }
+            },
+            {
+              "name": "data-child",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed."
+            },
+            {
+              "name": "data-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "data-rdf-type",
+              "fieldName": "dataRdfType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-index",
+              "fieldName": "dataSrcIndex",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-profile",
+              "fieldName": "dataSrcProfile",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "default-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "default-widget",
+              "fieldName": "defaultWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'solid-display-value'"
+            },
+            {
+              "name": "default-widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "each-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "editable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "empty-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-*-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-value",
+              "fieldName": "emptyValue",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "ListMixin",
+                "module": "src/mixins/listMixin.ts"
+              }
+            },
+            {
+              "name": "empty-widget",
+              "fieldName": "emptyWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ListMixin",
+                "module": "src/mixins/listMixin.ts"
+              }
+            },
+            {
+              "name": "end-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "enum-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "fields",
+              "fieldName": "fields",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-by",
+              "fieldName": "filteredBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-on",
+              "fieldName": "filteredOn",
+              "type": {
+                "text": "string"
+              },
+              "default": "'client'",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "group-by",
+              "fieldName": "groupBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "group-class",
+              "fieldName": "groupClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "group-widget",
+              "fieldName": "groupWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'solid-group-default'",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "highlight-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "HighlighterMixin",
+                "module": "src/mixins/highlighterMixin.ts"
+              }
+            },
+            {
+              "name": "label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "limit",
+              "fieldName": "limit",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "link-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "loader-id",
+              "fieldName": "loaderId",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "max-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "maxlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "min-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "minlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "multiple-*-add-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-empty-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-next",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "nested-field",
+              "fieldName": "nestedField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "next",
+              "fieldName": "next",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "NextMixin",
+                "module": "src/mixins/nextMixin.ts"
+              }
+            },
+            {
+              "name": "no-render",
+              "fieldName": "noRender",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "offset",
+              "fieldName": "offset",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "option-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "option-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-asc",
+              "fieldName": "orderAsc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-asc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-by",
+              "fieldName": "orderBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-by-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-by-random",
+              "fieldName": "orderByRandom",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-desc",
+              "fieldName": "orderDesc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-desc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-group-asc",
+              "fieldName": "orderGroupAsc",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "order-group-desc",
+              "fieldName": "orderGroupDesc",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "page-count",
+              "fieldName": "pageCount",
+              "type": {
+                "text": "number"
+              },
+              "default": "1000",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "page-number",
+              "fieldName": "pageNumber",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "paginate-by",
+              "fieldName": "paginateBy",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "PaginateMixin",
+                "module": "src/mixins/paginateMixin.ts"
+              }
+            },
+            {
+              "name": "paginate-loop",
+              "fieldName": "paginateLoop",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "PaginateMixin",
+                "module": "src/mixins/paginateMixin.ts"
+              }
+            },
+            {
+              "name": "pattern-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "predicate-name",
+              "fieldName": "predicateName",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "range-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "required-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "search-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "search-fields",
+              "fieldName": "searchFields",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "search-placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "search-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-method",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "sorted-by",
+              "fieldName": "sortedBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "start-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "step-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "target-src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "title-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "upload-url-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            }
+          ],
+          "events": [
+            {
+              "name": "populate",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "requestNavigation",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "resourceSelect",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [
+            {
+              "tagName": "solid-action"
+            },
+            {
+              "tagName": "solid-display-value"
+            },
+            {
+              "tagName": "solid-group-default"
+            },
+            {
+              "tagName": "solid-multiple"
+            },
+            {
+              "tagName": "solid-set-default"
+            }
+          ],
+          "demos": [
+            {
+              "url": "examples/solid-display.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-display",
+          "declaration": {
+            "name": "SolidDisplay",
+            "module": "src/components/solid-display.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-form-search.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidFormSearch",
+          "tagName": "solid-form-search",
+          "summary": "Search form whose values filter or sort a list.",
+          "mixins": [
+            {
+              "name": "WidgetMixin",
+              "module": "src/mixins/widgetMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "action-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "addable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "alt-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "auto-range-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "autocomplete-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "class-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "class-submit-button",
+              "fieldName": "classSubmitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "data-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "debounce",
+              "fieldName": "debounce",
+              "type": {
+                "text": "number"
+              },
+              "default": "0"
+            },
+            {
+              "name": "default-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "default-widget",
+              "fieldName": "defaultWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'solid-form-label-text'"
+            },
+            {
+              "name": "default-widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "each-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "editable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-*-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "end-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "enum-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "fields",
+              "fieldName": "fields",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "link-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "max-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "maxlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "min-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "minlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-empty-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-next",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "no-render",
+              "fieldName": "noRender",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "option-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "option-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-asc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-by-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-desc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "pattern-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "range-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "required-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "search-placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "search-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "start-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "step-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "submit-button",
+              "fieldName": "submitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "submit-widget",
+              "fieldName": "submitWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "target-src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "title-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "upload-url-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            }
+          ],
+          "events": [
+            {
+              "name": "filterChange",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "formChange",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [
+            {
+              "tagName": "solid-form-dropdown"
+            },
+            {
+              "tagName": "solid-form-label-text"
+            },
+            {
+              "tagName": "solid-multiple-form"
+            },
+            {
+              "tagName": "solid-set-default"
+            }
+          ],
+          "demos": [
+            {
+              "url": "examples/search.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-form-search",
+          "declaration": {
+            "name": "SolidFormSearch",
+            "module": "src/components/solid-form-search.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-form.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidForm",
+          "tagName": "solid-form",
+          "summary": "Form which creates or edits a resource.",
+          "mixins": [
+            {
+              "name": "WidgetMixin",
+              "module": "src/mixins/widgetMixin.ts"
+            },
+            {
+              "name": "StoreMixin",
+              "module": "src/mixins/storeMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            },
+            {
+              "name": "ServerPaginationMixin",
+              "module": "src/mixins/serverPaginationMixin.ts"
+            },
+            {
+              "name": "NextMixin",
+              "module": "src/mixins/nextMixin.ts"
+            },
+            {
+              "name": "ValidationMixin",
+              "module": "src/mixins/validationMixin.ts"
+            },
+            {
+              "name": "TranslationMixin",
+              "module": "src/mixins/translationMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "action-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "addable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "alt-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "array-field",
+              "fieldName": "arrayField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "autocomplete-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "autosave",
+              "fieldName": "autosave",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null"
+            },
+            {
+              "name": "class-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "class-submit-button",
+              "fieldName": "classSubmitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "confirmation-cancel-class",
+              "fieldName": "confirmationCancelClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-cancel-text",
+              "fieldName": "confirmationCancelText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-message",
+              "fieldName": "confirmationMessage",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-class",
+              "fieldName": "confirmationSubmitClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-text",
+              "fieldName": "confirmationSubmitText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-type",
+              "fieldName": "confirmationType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-widget",
+              "fieldName": "confirmationWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "data-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-index",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "default-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "default-widget",
+              "fieldName": "defaultWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'solid-form-label-text'"
+            },
+            {
+              "name": "default-widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "each-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "editable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-*-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "end-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "enum-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "fields",
+              "fieldName": "fields",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-on",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "limit",
+              "fieldName": "limit",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "link-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "loader-id",
+              "fieldName": "loaderId",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "max-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "maxlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "min-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "minlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-empty-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-next",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "naked",
+              "fieldName": "naked",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null"
+            },
+            {
+              "name": "nested-field",
+              "fieldName": "nestedField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "next",
+              "fieldName": "next",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "NextMixin",
+                "module": "src/mixins/nextMixin.ts"
+              }
+            },
+            {
+              "name": "no-render",
+              "fieldName": "noRender",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "offset",
+              "fieldName": "offset",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "option-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "option-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-asc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-by-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-desc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "page-count",
+              "fieldName": "pageCount",
+              "type": {
+                "text": "number"
+              },
+              "default": "1000",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "page-number",
+              "fieldName": "pageNumber",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "partial",
+              "fieldName": "partial",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null"
+            },
+            {
+              "name": "pattern-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "predicate-name",
+              "fieldName": "predicateName",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "range-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "required-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "reset",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed."
+            },
+            {
+              "name": "search-placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "search-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-method",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "start-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "step-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "submit-button",
+              "fieldName": "submitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "submit-widget",
+              "fieldName": "submitWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "target-src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "title-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "upload-url-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            }
+          ],
+          "events": [
+            {
+              "name": "formChange",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "populate",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "requestNavigation",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "save",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [
+            {
+              "tagName": "solid-form-dropdown"
+            },
+            {
+              "tagName": "solid-form-file"
+            },
+            {
+              "tagName": "solid-form-label-text"
+            },
+            {
+              "tagName": "solid-multiple-form"
+            },
+            {
+              "tagName": "solid-set-default"
+            }
+          ],
+          "demos": [
+            {
+              "url": "examples/solid-form.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-form",
+          "declaration": {
+            "name": "SolidForm",
+            "module": "src/components/solid-form.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-lang.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidLang",
+          "tagName": "solid-lang",
+          "summary": "Button which changes the language of the components.",
+          "mixins": [],
+          "attributes": [
+            {
+              "name": "data-label",
+              "fieldName": "dataLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "lang",
+              "fieldName": "lang",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            }
+          ],
+          "events": [],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/translation.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-lang",
+          "declaration": {
+            "name": "SolidLang",
+            "module": "src/components/solid-lang.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-member-add.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidMemberAdd",
+          "tagName": "solid-member-add",
+          "summary": "Form which adds a user to a group.",
+          "mixins": [
+            {
+              "name": "NextMixin",
+              "module": "src/mixins/nextMixin.ts"
+            },
+            {
+              "name": "ValidationMixin",
+              "module": "src/mixins/validationMixin.ts"
+            },
+            {
+              "name": "TranslationMixin",
+              "module": "src/mixins/translationMixin.ts"
+            },
+            {
+              "name": "StoreMixin",
+              "module": "src/mixins/storeMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            },
+            {
+              "name": "ServerPaginationMixin",
+              "module": "src/mixins/serverPaginationMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "add-member-label",
+              "fieldName": "addMemberLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "'Add a member'"
+            },
+            {
+              "name": "array-field",
+              "fieldName": "arrayField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "class-submit-button",
+              "fieldName": "classSubmitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "confirmation-cancel-class",
+              "fieldName": "confirmationCancelClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-cancel-text",
+              "fieldName": "confirmationCancelText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-message",
+              "fieldName": "confirmationMessage",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-class",
+              "fieldName": "confirmationSubmitClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-text",
+              "fieldName": "confirmationSubmitText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-type",
+              "fieldName": "confirmationType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-widget",
+              "fieldName": "confirmationWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-index",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-on",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "limit",
+              "fieldName": "limit",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "loader-id",
+              "fieldName": "loaderId",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "nested-field",
+              "fieldName": "nestedField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "next",
+              "fieldName": "next",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "NextMixin",
+                "module": "src/mixins/nextMixin.ts"
+              }
+            },
+            {
+              "name": "no-render",
+              "fieldName": "noRender",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "offset",
+              "fieldName": "offset",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "order-asc",
+              "fieldName": "orderAsc",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "page-count",
+              "fieldName": "pageCount",
+              "type": {
+                "text": "number"
+              },
+              "default": "1000",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "page-number",
+              "fieldName": "pageNumber",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "predicate-name",
+              "fieldName": "predicateName",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "range-users",
+              "fieldName": "rangeUsers",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "server-search-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-method",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            }
+          ],
+          "events": [
+            {
+              "name": "memberAdded",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "populate",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "requestNavigation",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "save",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [
+            {
+              "tagName": "solid-form-dropdown-autocompletion"
+            }
+          ],
+          "demos": [
+            {
+              "url": "examples/solid-member-add.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-member-add",
+          "declaration": {
+            "name": "SolidMemberAdd",
+            "module": "src/components/solid-member-add.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-member-delete.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidMemberDelete",
+          "tagName": "solid-member-delete",
+          "summary": "Button which removes a given user from a group.",
+          "mixins": [
+            {
+              "name": "NextMixin",
+              "module": "src/mixins/nextMixin.ts"
+            },
+            {
+              "name": "ValidationMixin",
+              "module": "src/mixins/validationMixin.ts"
+            },
+            {
+              "name": "TranslationMixin",
+              "module": "src/mixins/translationMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "class-submit-button",
+              "fieldName": "classSubmitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "confirmation-cancel-class",
+              "fieldName": "confirmationCancelClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-cancel-text",
+              "fieldName": "confirmationCancelText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-message",
+              "fieldName": "confirmationMessage",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-class",
+              "fieldName": "confirmationSubmitClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-text",
+              "fieldName": "confirmationSubmitText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-type",
+              "fieldName": "confirmationType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-widget",
+              "fieldName": "confirmationWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "data-label",
+              "fieldName": "dataLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-target-src",
+              "fieldName": "dataTargetSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-unknown-member",
+              "fieldName": "dataUnknownMember",
+              "type": {
+                "text": "string"
+              },
+              "default": "'Given user is not a member of this group'"
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "next",
+              "fieldName": "next",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "NextMixin",
+                "module": "src/mixins/nextMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            }
+          ],
+          "events": [
+            {
+              "name": "memberRemoved",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "requestNavigation",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "save",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/solid-member-delete.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-member-delete",
+          "declaration": {
+            "name": "SolidMemberDelete",
+            "module": "src/components/solid-member-delete.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-membership.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidMembership",
+          "tagName": "solid-membership",
+          "summary": "Button with which the user joins or leaves a group.",
+          "mixins": [
+            {
+              "name": "NextMixin",
+              "module": "src/mixins/nextMixin.ts"
+            },
+            {
+              "name": "ValidationMixin",
+              "module": "src/mixins/validationMixin.ts"
+            },
+            {
+              "name": "TranslationMixin",
+              "module": "src/mixins/translationMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "class-submit-button",
+              "fieldName": "classSubmitButton",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined"
+            },
+            {
+              "name": "confirmation-cancel-class",
+              "fieldName": "confirmationCancelClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-cancel-text",
+              "fieldName": "confirmationCancelText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-message",
+              "fieldName": "confirmationMessage",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-class",
+              "fieldName": "confirmationSubmitClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-submit-text",
+              "fieldName": "confirmationSubmitText",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-type",
+              "fieldName": "confirmationType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "confirmation-widget",
+              "fieldName": "confirmationWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ValidationMixin",
+                "module": "src/mixins/validationMixin.ts"
+              }
+            },
+            {
+              "name": "data-join-label",
+              "fieldName": "dataJoinLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-leave-label",
+              "fieldName": "dataLeaveLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "data-target-src",
+              "fieldName": "dataTargetSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "next",
+              "fieldName": "next",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "NextMixin",
+                "module": "src/mixins/nextMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            }
+          ],
+          "events": [
+            {
+              "name": "memberAdded",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "memberRemoved",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "requestNavigation",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "save",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/solid-membership.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-membership",
+          "declaration": {
+            "name": "SolidMembership",
+            "module": "src/components/solid-membership.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-table.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidTable",
+          "tagName": "solid-table",
+          "summary": "Displays a resource or a container as a table, with optional selection of lines and editable cells.",
+          "mixins": [
+            {
+              "name": "WidgetMixin",
+              "module": "src/mixins/widgetMixin.ts"
+            },
+            {
+              "name": "ListMixin",
+              "module": "src/mixins/listMixin.ts"
+            },
+            {
+              "name": "StoreMixin",
+              "module": "src/mixins/storeMixin.ts"
+            },
+            {
+              "name": "AttributeBinderMixin",
+              "module": "src/mixins/attributeBinderMixin.ts"
+            },
+            {
+              "name": "ContextMixin",
+              "module": "src/mixins/contextMixin.ts"
+            },
+            {
+              "name": "ServerPaginationMixin",
+              "module": "src/mixins/serverPaginationMixin.ts"
+            },
+            {
+              "name": "PaginateMixin",
+              "module": "src/mixins/paginateMixin.ts"
+            },
+            {
+              "name": "GrouperMixin",
+              "module": "src/mixins/grouperMixin.ts"
+            },
+            {
+              "name": "CounterMixin",
+              "module": "src/mixins/counterMixin.ts"
+            },
+            {
+              "name": "HighlighterMixin",
+              "module": "src/mixins/highlighterMixin.ts"
+            },
+            {
+              "name": "FilterMixin",
+              "module": "src/mixins/filterMixin.ts"
+            },
+            {
+              "name": "SorterMixin",
+              "module": "src/mixins/sorterMixin.ts"
+            },
+            {
+              "name": "RequiredMixin",
+              "module": "src/mixins/requiredMixin.ts"
+            },
+            {
+              "name": "FederationMixin",
+              "module": "src/mixins/federationMixin.ts"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "action-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "addable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "alt-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "array-field",
+              "fieldName": "arrayField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "autocomplete-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "class-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "counter-template",
+              "fieldName": "counterTemplate",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "CounterMixin",
+                "module": "src/mixins/counterMixin.ts"
+              }
+            },
+            {
+              "name": "data-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "data-rdf-type",
+              "fieldName": "dataRdfType",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "data-src",
+              "fieldName": "dataSrc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-index",
+              "fieldName": "dataSrcIndex",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "data-src-profile",
+              "fieldName": "dataSrcProfile",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "default-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "default-widget",
+              "fieldName": "defaultWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'solid-display-value'"
+            },
+            {
+              "name": "default-widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "each-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "editable-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "empty-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-*-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "empty-value",
+              "fieldName": "emptyValue",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "ListMixin",
+                "module": "src/mixins/listMixin.ts"
+              }
+            },
+            {
+              "name": "empty-widget",
+              "fieldName": "emptyWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ListMixin",
+                "module": "src/mixins/listMixin.ts"
+              }
+            },
+            {
+              "name": "end-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "enum-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "extra-context",
+              "fieldName": "extraContext",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "ContextMixin",
+                "module": "src/mixins/contextMixin.ts"
+              }
+            },
+            {
+              "name": "fields",
+              "fieldName": "fields",
+              "type": {
+                "text": "string"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-by",
+              "fieldName": "filteredBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "filtered-on",
+              "fieldName": "filteredOn",
+              "type": {
+                "text": "string"
+              },
+              "default": "'client'",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "group-by",
+              "fieldName": "groupBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "group-class",
+              "fieldName": "groupClass",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "group-widget",
+              "fieldName": "groupWidget",
+              "type": {
+                "text": "string"
+              },
+              "default": "'solid-group-default'",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "header",
+              "fieldName": "header",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "highlight-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "HighlighterMixin",
+                "module": "src/mixins/highlighterMixin.ts"
+              }
+            },
+            {
+              "name": "label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "limit",
+              "fieldName": "limit",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "link-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "loader-id",
+              "fieldName": "loaderId",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "max-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "maxlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "min-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "minlength-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-add-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-empty-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-next",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-class",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-remove-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "multiple-*-widget",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "nested-field",
+              "fieldName": "nestedField",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "next-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "no-render",
+              "fieldName": "noRender",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "offset",
+              "fieldName": "offset",
+              "type": {
+                "text": "number"
+              },
+              "default": "undefined",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "option-label-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "option-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "order-asc",
+              "fieldName": "orderAsc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-asc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-by",
+              "fieldName": "orderBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-by-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-by-random",
+              "fieldName": "orderByRandom",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-desc",
+              "fieldName": "orderDesc",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "order-desc-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "order-group-asc",
+              "fieldName": "orderGroupAsc",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "order-group-desc",
+              "fieldName": "orderGroupDesc",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "GrouperMixin",
+                "module": "src/mixins/grouperMixin.ts"
+              }
+            },
+            {
+              "name": "page-count",
+              "fieldName": "pageCount",
+              "type": {
+                "text": "number"
+              },
+              "default": "1000",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "page-number",
+              "fieldName": "pageNumber",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "ServerPaginationMixin",
+                "module": "src/mixins/serverPaginationMixin.ts"
+              }
+            },
+            {
+              "name": "paginate-by",
+              "fieldName": "paginateBy",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "inheritedFrom": {
+                "name": "PaginateMixin",
+                "module": "src/mixins/paginateMixin.ts"
+              }
+            },
+            {
+              "name": "paginate-loop",
+              "fieldName": "paginateLoop",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "PaginateMixin",
+                "module": "src/mixins/paginateMixin.ts"
+              }
+            },
+            {
+              "name": "pattern-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "predicate-name",
+              "fieldName": "predicateName",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "range-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "required-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "search-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "search-fields",
+              "fieldName": "searchFields",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "FilterMixin",
+                "module": "src/mixins/filterMixin.ts"
+              }
+            },
+            {
+              "name": "search-placeholder-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "search-text-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "selectable",
+              "fieldName": "selectable",
+              "type": {
+                "text": "string"
+              },
+              "default": "null"
+            },
+            {
+              "name": "server-search-fields",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-method",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "server-search-value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read from the element, not observed.",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "sorted-by",
+              "fieldName": "sortedBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "SorterMixin",
+                "module": "src/mixins/sorterMixin.ts"
+              }
+            },
+            {
+              "name": "src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "start-value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "step-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "store",
+              "fieldName": "store",
+              "type": {
+                "text": "string"
+              },
+              "default": "null",
+              "inheritedFrom": {
+                "name": "StoreMixin",
+                "module": "src/mixins/storeMixin.ts"
+              }
+            },
+            {
+              "name": "submit-button-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "target-src-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "title-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            },
+            {
+              "name": "upload-url-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "value-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed.",
+              "inheritedFrom": {
+                "name": "WidgetMixin",
+                "module": "src/mixins/widgetMixin.ts"
+              }
+            },
+            {
+              "name": "widget-*",
+              "type": {
+                "text": "string"
+              },
+              "description": "Family of attributes, `*` being a name such as a field. Not observed."
+            }
+          ],
+          "events": [
+            {
+              "name": "populate",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "slots": [],
+          "widgets": [
+            {
+              "tagName": "solid-action"
+            },
+            {
+              "tagName": "solid-display-value"
+            },
+            {
+              "tagName": "solid-group-default"
+            },
+            {
+              "tagName": "solid-multiple"
+            },
+            {
+              "tagName": "solid-set-default"
+            }
+          ],
+          "demos": [
+            {
+              "url": "examples/solid-table.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-table",
+          "declaration": {
+            "name": "SolidTable",
+            "module": "src/components/solid-table.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/solid-widget.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "customElement": true,
+          "name": "SolidWidget",
+          "tagName": "solid-widget",
+          "summary": "Defines a custom widget from the `<template>` it contains.",
+          "mixins": [],
+          "attributes": [
+            {
+              "name": "name",
+              "fieldName": "name",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "required": true
+            }
+          ],
+          "events": [],
+          "slots": [],
+          "widgets": [],
+          "demos": [
+            {
+              "url": "examples/solid-widget.html"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "solid-widget",
+          "declaration": {
+            "name": "SolidWidget",
+            "module": "src/components/solid-widget.ts"
+          }
+        }
+      ]
+    }
+  ]
+}

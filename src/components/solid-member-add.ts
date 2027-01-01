@@ -11,6 +11,11 @@ import { StoreMixin } from '../mixins/storeMixin.ts';
 import { newWidgetFactory } from '../new-widgets/new-widget-factory.ts';
 
 const store = StoreService.getInstance();
+/**
+ * Form which adds a user to a group.
+ *
+ * @demo examples/solid-member-add.html
+ */
 export const SolidMemberAdd = {
   name: 'solid-member-add',
   use: [NextMixin, ValidationMixin, StoreMixin],
