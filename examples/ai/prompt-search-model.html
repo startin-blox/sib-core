@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prompt search with the 3D objects model</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "@huggingface/transformers": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0/dist/transformers.min.js"
+        }
+      }
+    </script>
+    <script type="module">
+      import {
+        createModelExtract,
+        createPromptSearch,
+      } from '../../dist/prompt-search.js';
+      import { sibStore } from '../../dist/store.js';
+
+      const MODEL =
+        'https://cdn.startinblox.com/models/3dobjects/search/models/ner_model_quantized.onnx';
+      const TOKENIZER =
+        'https://cdn.startinblox.com/models/3dobjects/search/models/ner_tokenizer/';
+      const LABELS = [
+        'O',
+        'B-title',
+        'B-country',
+        'B-format',
+        'B-publisher',
+        'B-licence',
+      ];
+      const INDEX = new URL(
+        '/examples/data/ai/cypress/3DObjects-index.jsonld',
+        location.origin,
+      ).href;
+
+      const search = createPromptSearch({
+        store: sibStore,
+        extract: createModelExtract({
+          model: MODEL,
+          tokenizer: TOKENIZER,
+          labels: LABELS,
+        }),
+        fields: {
+          title: { index: INDEX, rdfType: 'tc:3DObject', property: 'tc:title' },
+          country: {
+            index: INDEX,
+            rdfType: 'tc:3DObject',
+            property: 'tc:country',
+            exact: true,
+          },
+        },
+      });
+
+      const status = document.getElementById('status');
+      const results = document.getElementById('results');
+
+      const show = async prompt => {
+        status.textContent = 'Loading the model and searching…';
+        results.replaceChildren();
+        const result = await search.search(prompt);
+        if (result.status === 'error') {
+          status.textContent = result.error.message;
+          return result;
+        }
+        status.textContent = `${result.status}: ${JSON.stringify(result.fields)}`;
+        for (const resource of result.resources) {
+          const item = document.createElement('li');
+          item.textContent = `${await resource['tc:title']} — ${await resource['tc:country']}`;
+          results.append(item);
+        }
+        return result;
+      };
+
+      document.getElementById('form').addEventListener('submit', event => {
+        event.preventDefault();
+        show(document.getElementById('prompt').value);
+      });
+      window.searchPrompt = show;
+    </script>
+  </head>
+  <body>
+    <h1>Prompt search with the 3D objects model</h1>
+    <p>
+      The model reads the fields of the prompt, and the indexes of
+      <code>examples/data/ai/cypress</code> are searched with them. Everything
+      is downloaded on the first search: the model, its tokenizer, and
+      <code>@huggingface/transformers</code>.
+    </p>
+    <form id="form">
+      <label for="prompt">Prompt</label>
+      <input id="prompt" value="a 3D model of a castle in France" size="60" />
+      <button type="submit">Search</button>
+    </form>
+    <p id="status"></p>
+    <ol id="results"></ol>
+  </body>
+</html>
