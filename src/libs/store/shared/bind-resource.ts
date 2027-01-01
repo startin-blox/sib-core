@@ -3,8 +3,9 @@ import type { IStore, Resource } from './types.ts';
 export type ResourceState =
   | { status: 'loading' }
   /** No resource for this id, or a container without items */
-  | { status: 'empty'; resource: Resource | null }
-  | { status: 'ready'; resource: Resource }
+  | { status: 'empty'; resource: Resource | null; stale?: boolean }
+  /** `stale`: cached data which is out of date */
+  | { status: 'ready'; resource: Resource; stale?: boolean }
   | { status: 'error'; error: unknown };
 
 async function toState(resource: any): Promise<ResourceState> {
@@ -54,6 +55,11 @@ export function bindResource(
         ? await store.loadResource(id)
         : ((await store.get(id)) ?? (await store.getData({ id })));
       state = await toState(resource);
+      if (
+        (state.status === 'ready' || state.status === 'empty') &&
+        store.isStale?.(id)
+      )
+        state = { ...state, stale: true };
     } catch (error) {
       state = { status: 'error', error };
     }
