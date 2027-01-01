@@ -16,6 +16,23 @@ export class LocalKeycloakAuthManager {
   private config: LocalKeycloakConfig;
   private initPromise: Promise<void> | null = null;
 
+  // Kept to be removed by `dispose`, which needs the same functions
+  private onUserLoaded = (user: User) => {
+    console.log(
+      '[LocalKeycloakAuth] User loaded/refreshed:',
+      user.profile?.sub,
+    );
+    this.localUser = user;
+  };
+  private onSilentRenewError = (error: Error) => {
+    console.warn('[LocalKeycloakAuth] Silent renew error:', error);
+    this.localUser = null;
+  };
+  private onUserSignedOut = () => {
+    console.log('[LocalKeycloakAuth] User signed out');
+    this.localUser = null;
+  };
+
   constructor(config: LocalKeycloakConfig) {
     this.config = config;
   }
@@ -72,23 +89,9 @@ export class LocalKeycloakAuthManager {
     });
 
     // Set up event handlers for token refresh
-    this.userManager.events.addUserLoaded(user => {
-      console.log(
-        '[LocalKeycloakAuth] User loaded/refreshed:',
-        user.profile?.sub,
-      );
-      this.localUser = user;
-    });
-
-    this.userManager.events.addSilentRenewError(error => {
-      console.warn('[LocalKeycloakAuth] Silent renew error:', error);
-      this.localUser = null;
-    });
-
-    this.userManager.events.addUserSignedOut(() => {
-      console.log('[LocalKeycloakAuth] User signed out');
-      this.localUser = null;
-    });
+    this.userManager.events.addUserLoaded(this.onUserLoaded);
+    this.userManager.events.addSilentRenewError(this.onSilentRenewError);
+    this.userManager.events.addUserSignedOut(this.onUserSignedOut);
 
     // Try to load existing user from storage
     try {
@@ -207,9 +210,10 @@ export class LocalKeycloakAuthManager {
    */
   dispose(): void {
     if (this.userManager) {
-      this.userManager.events.removeUserLoaded(() => {});
-      this.userManager.events.removeSilentRenewError(() => {});
-      this.userManager.events.removeUserSignedOut(() => {});
+      this.userManager.stopSilentRenew();
+      this.userManager.events.removeUserLoaded(this.onUserLoaded);
+      this.userManager.events.removeSilentRenewError(this.onSilentRenewError);
+      this.userManager.events.removeUserSignedOut(this.onUserSignedOut);
     }
     this.localUser = null;
     this.userManager = null;

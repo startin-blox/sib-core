@@ -387,7 +387,8 @@ export class CustomGetter {
   getLiteralValue(value: any): string | string[] | null {
     if (typeof value !== 'object' || value === null) return value;
     // value object: https://www.w3.org/TR/json-ld11/#value-objects
-    if (value['@value']) return value['@value']; // 1 language
+    // A value which is empty or false is a value: `0` and `''` are not `undefined`
+    if ('@value' in value) return value['@value']; // 1 language
     if (!Array.isArray(value)) return value;
     if (value.length === 0) return null;
     if (!Array.isArray(value[0])) return value;
@@ -615,9 +616,10 @@ export class CustomGetter {
       permissions = this.resource[perms];
     }
 
+    if (permissions === undefined || permissions === null) return [];
     if (!Array.isArray(permissions)) permissions = [permissions]; // convert to array if compacted to 1 resource
 
-    return permissions ? permissions : [];
+    return permissions;
   }
 
   /**
