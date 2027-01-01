@@ -732,4 +732,40 @@ describe('IndexedDBCacheManager', () => {
       nick: 'nick',
     });
   });
+
+  it('keeps the links of a resource until the cache is cleared', async () => {
+    const databaseName = 'subscriptions-db';
+    const newCache = () => new IndexedDBCacheManager({ databaseName });
+    const cache = newCache();
+    await cache.clear();
+    const link = {
+      kind: 'container' as const,
+      resourceId: 'item',
+      subscriberId: 'list',
+    };
+    await cache.addSubscriptions([
+      link,
+      link,
+      { ...link, subscriberId: 'other-list' },
+      { ...link, kind: 'virtualContainer', subscriberId: 'virtual' },
+      // Its id starts like the one of the item: its links are not the item's
+      { ...link, resourceId: 'item-2', subscriberId: 'unrelated' },
+    ]);
+    // The resource is deleted to be fetched again: its links stay
+    await cache.set('item', { '@id': 'item' } as any);
+    await cache.delete('item');
+
+    expect(await newCache().getSubscribers('container', 'item')).to.deep.equal([
+      'list',
+      'other-list',
+    ]);
+    expect(
+      await newCache().getSubscribers('virtualContainer', 'item'),
+    ).to.deep.equal(['virtual']);
+
+    await cache.clear();
+    expect(await newCache().getSubscribers('container', 'item')).to.deep.equal(
+      [],
+    );
+  });
 });

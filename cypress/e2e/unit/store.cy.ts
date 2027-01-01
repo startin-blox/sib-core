@@ -1,3 +1,4 @@
+import PubSub from 'pubsub-js';
 import { IndexedDBCacheManager } from '../../../src/libs/store/cache/IndexedDb.ts';
 import { LdpStore } from '../../../src/libs/store/impl/ldp/LdpStore.ts';
 import { StoreService } from '../../../src/libs/store/storeService.ts';
@@ -1247,5 +1248,274 @@ describe('LdpStore with a persistent cache which cannot write', () => {
     });
 
     cy.get('@resource.all').should('have.length', 2);
+  });
+});
+
+describe('choosing the cache of the default store with the built package', () => {
+  const databaseName = 'StoreServiceInitDB';
+  const context = {
+    '@vocab': 'https://cdn.startinblox.com/owl#',
+    ldp: 'http://www.w3.org/ns/ldp#',
+  };
+  const id = '/examples/data/persistent/store-service-init.jsonld';
+
+  beforeEach(async () => {
+    await new IndexedDBCacheManager({ databaseName }).clearOnLogout();
+  });
+
+  /** Both entries of the built package, loaded in the window of the application. */
+  const loadPackage = async (win: any) => {
+    await win.eval("import('/dist/index.js')");
+    return win.eval("import('/dist/store.js')");
+  };
+
+  /** Warnings of the application window while the callback runs. */
+  const warningsOf = (win: any, run: () => void) => {
+    const warnings: string[] = [];
+    const original = win.console.warn;
+    win.console.warn = (...args: any[]) => warnings.push(args.join(' '));
+    try {
+      run();
+    } finally {
+      win.console.warn = original;
+    }
+    return warnings;
+  };
+
+  it('applies the cache given to init before any data is requested', () => {
+    cy.intercept('GET', `**${id}`, {
+      body: { '@context': context, '@id': id, username: 'admin' },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('resource');
+
+    cy.visit('/examples/e2e/store.html');
+
+    cy.window().then(async (win: any) => {
+      const {
+        StoreService,
+        StoreType,
+        IndexedDBCacheManager: Cache,
+      } = await loadPackage(win);
+
+      const warnings = warningsOf(win, () =>
+        StoreService.init({
+          type: StoreType.LDP,
+          options: { cacheManager: new Cache({ databaseName }) },
+        }),
+      );
+
+      const store = StoreService.getInstance();
+      expect(store).to.equal(win.sibStore);
+      expect(store.cache.constructor.name).to.equal('IndexedDBCacheManager');
+      expect(warnings).to.have.length(0);
+
+      // The data requested afterwards is saved in the chosen cache
+      const resource: any = await store.getData(id, context);
+      expect(await resource.username).to.equal('admin');
+      expect(await new IndexedDBCacheManager({ databaseName }).has(id)).to.be
+        .true;
+    });
+
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('warns instead of replacing the cache of a store which loaded data', () => {
+    cy.intercept('GET', `**${id}`, {
+      body: { '@context': context, '@id': id, username: 'admin' },
+      headers: { 'content-type': 'application/ld+json' },
+    }).as('resource');
+
+    cy.visit('/examples/e2e/store.html');
+
+    cy.window().then(async (win: any) => {
+      const {
+        StoreService,
+        StoreType,
+        IndexedDBCacheManager: Cache,
+      } = await loadPackage(win);
+      const store = StoreService.getInstance();
+
+      // The application requested data before calling init
+      await store.getData(id, context);
+
+      const warnings = warningsOf(win, () =>
+        StoreService.init({
+          type: StoreType.LDP,
+          options: { cacheManager: new Cache({ databaseName }) },
+        }),
+      );
+
+      expect(store.cache.constructor.name).to.equal('InMemoryCacheManager');
+      // Nothing which was loaded is lost
+      expect(await store.get(id)).to.not.equal(null);
+      expect(warnings).to.have.length(1);
+      expect(warnings[0]).to.contain('did not apply cacheManager');
+    });
+
+    cy.get('@resource.all').should('have.length', 1);
+  });
+
+  it('keeps the in-memory cache when init is never called', () => {
+    cy.visit('/examples/e2e/store.html');
+
+    cy.window().then(async (win: any) => {
+      await loadPackage(win);
+      expect(win.sibStore.cache.constructor.name).to.equal(
+        'InMemoryCacheManager',
+      );
+    });
+  });
+});
+
+describe('LdpStore with a persistent cache, after a reload', () => {
+  const context = {
+    '@vocab': 'https://cdn.startinblox.com/owl#',
+    ldp: 'http://www.w3.org/ns/ldp#',
+  };
+  const databaseName = 'LdpStoreReloadDB';
+  const root = `${baseUrl}/examples/data/reload`;
+  const containerId = `${root}/items/`;
+  const virtualId = `${root}/virtual/`;
+  const itemId = (n: number) => `${root}/items/${n}/`;
+  const newStore = () =>
+    new LdpStore({
+      cacheManager: new IndexedDBCacheManager({ databaseName }),
+    });
+
+  /** Items of the fake server: both containers list all of them. */
+  let items: Map<string, string>;
+
+  const reply = (req: any, body: object) =>
+    req.reply({
+      body: { '@context': context, ...body },
+      headers: { 'content-type': 'application/ld+json' },
+    });
+
+  const containerBody = (id: string) => ({
+    '@id': id,
+    '@type': 'ldp:Container',
+    // Changes with any item, like a computed property of a virtual container
+    summary: [...items.values()].join(', '),
+    'ldp:contains': [...items.keys()].map(item => ({ '@id': item })),
+  });
+
+  beforeEach(async () => {
+    await new IndexedDBCacheManager({ databaseName }).clearOnLogout();
+  });
+
+  beforeEach(() => {
+    items = new Map([
+      [itemId(1), 'one'],
+      [itemId(2), 'two'],
+    ]);
+
+    cy.intercept({ url: `${root}/**` }, req => {
+      const id = req.url;
+      if (req.method === 'DELETE') {
+        items.delete(id);
+        req.reply({ statusCode: 204 });
+      } else if (req.method === 'PATCH') {
+        items.set(id, req.body.name);
+        req.reply({ statusCode: 204 });
+      } else if (req.method === 'POST') {
+        items.set(itemId(3), req.body.name);
+        req.reply({ statusCode: 201, headers: { Location: itemId(3) } });
+      } else if (id === containerId || id === virtualId) {
+        reply(req, containerBody(id));
+      } else {
+        reply(req, { '@id': id, name: items.get(id) });
+      }
+    });
+
+    // Load the containers with a first store instance
+    cy.wrap(null).then(async () => {
+      const store = newStore();
+      await store.getData(containerId, context);
+      await store.getData(virtualId, context);
+      for (const id of [containerId, ...items.keys()])
+        store.subscribeVirtualContainerTo(virtualId, id);
+    });
+
+    cy.spy(PubSub, 'publish').as('publish');
+  });
+
+  const expectNotified = () => {
+    cy.get('@publish').should('have.been.calledWith', containerId);
+    cy.get('@publish').should('have.been.calledWith', virtualId);
+  };
+
+  const expectContent = async (
+    store: LdpStore,
+    id: string,
+    expected: number[],
+    summary: string,
+  ) => {
+    const data = ((await store.get(id)) as any).getResourceData();
+    const children = [data['http://www.w3.org/ns/ldp#contains']].flat();
+    expect(children.map(child => child['@id'])).to.have.members(
+      expected.map(itemId),
+    );
+    expect(data['https://cdn.startinblox.com/owl#summary']).to.equal(summary);
+  };
+
+  it('updates the containers when an item is edited', () => {
+    let store: LdpStore;
+    cy.wrap(null).then(async () => {
+      store = newStore();
+      await store.patch(
+        { '@context': context, '@id': itemId(1), name: 'edited' },
+        itemId(1),
+      );
+    });
+    expectNotified();
+    cy.wrap(null).then(async () => {
+      // The virtual container is fetched again, the container only notified
+      await expectContent(store, virtualId, [1, 2], 'edited, two');
+      await expectContent(store, containerId, [1, 2], 'one, two');
+      const item: any = await store.get(itemId(1));
+      expect(await item.name).to.equal('edited');
+    });
+  });
+
+  it('updates the containers when an item is created', () => {
+    let store: LdpStore;
+    cy.wrap(null).then(async () => {
+      store = newStore();
+      await store.post({ '@context': context, name: 'three' }, containerId);
+    });
+    expectNotified();
+    cy.wrap(null).then(async () => {
+      const summary = 'one, two, three';
+      await expectContent(store, containerId, [1, 2, 3], summary);
+      await expectContent(store, virtualId, [1, 2, 3], summary);
+    });
+  });
+
+  it('updates the containers when an item is deleted', () => {
+    let store: LdpStore;
+    cy.wrap(null).then(async () => {
+      store = newStore();
+      await store.delete(itemId(1));
+    });
+    expectNotified();
+    cy.wrap(null).then(async () => {
+      await expectContent(store, containerId, [2], 'two');
+      await expectContent(store, virtualId, [2], 'two');
+    });
+  });
+
+  it('keeps a link added one at a time', () => {
+    cy.wrap(null).then(async () => {
+      const parentId = `${root}/parent/`;
+      const store = newStore();
+      await store.getData(parentId, context, '', {
+        '@context': context,
+        '@id': parentId,
+        name: 'parent',
+      });
+      store.subscribeResourceTo(containerId, parentId);
+      await newStore().delete(parentId);
+    });
+    cy.get('@publish').should('have.been.calledWith', containerId);
   });
 });

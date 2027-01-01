@@ -19,6 +19,8 @@ import type {
   CacheEntryStatus,
   CacheManagerInterface,
   CacheSetOptions,
+  CacheSubscription,
+  CacheSubscriptionKind,
 } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
@@ -129,6 +131,11 @@ export class LdpStore implements IStore<Resource> {
   private cleanupAuth?: () => void;
   private mergeQueue: Promise<unknown> = Promise.resolve();
   private _session?: Promise<any>;
+  /**
+   * True once data went through this store: its cache cannot be replaced
+   * anymore without losing what was already loaded.
+   */
+  private _dataRequested = false;
 
   constructor(private storeOptions: StoreOptions) {
     this._session = this.storeOptions.session;
@@ -227,6 +234,37 @@ export class LdpStore implements IStore<Resource> {
   }
 
   /**
+   * Take the options of a `StoreService.init` call made after this store was
+   * created: importing the package creates the default store, so this is how
+   * an application chooses its cache. Nothing can be applied once data went
+   * through the store, which would lose what was already loaded.
+   *
+   * @param options - options of the configuration
+   * @returns the names of the options which could not be applied
+   */
+  applyOptions(options: StoreOptions): string[] {
+    if (this._dataRequested) return Object.keys(options);
+
+    const applied = new Set<string>();
+    if (options.cacheManager) {
+      this.cache = options.cacheManager;
+      applied.add('cacheManager');
+    }
+    if (options.fetchMethod) {
+      // An explicit fetch method replaces the one of the auth element
+      this.fetch = options.fetchMethod.bind(globalThis);
+      this.cleanupAuth?.();
+      this.cleanupAuth = undefined;
+      applied.add('fetchMethod');
+    }
+    if (options.session) {
+      this._session = options.session;
+      applied.add('session');
+    }
+    return Object.keys(options).filter(name => !applied.has(name));
+  }
+
+  /**
    * Fetch data and cache it
    * @param id - uri of the resource to fetch
    * @param context - context used to expand id and predicates when accessing the resource
@@ -252,6 +290,7 @@ export class LdpStore implements IStore<Resource> {
     headers?: object,
     bypassLoadingList?: boolean,
   ): Promise<Resource | null> {
+    this._dataRequested = true;
     let key = id;
     if (serverPagination) {
       key = appendServerPaginationToIri(key, serverPagination);
@@ -408,6 +447,7 @@ export class LdpStore implements IStore<Resource> {
     serverSearch?: ServerSearchOptions,
     headers?: object,
   ) {
+    this._dataRequested = true;
     let iri = this._getAbsoluteIri(id, context, parentId);
     if (serverPagination)
       iri = appendServerPaginationToIri(iri, serverPagination);
@@ -464,6 +504,7 @@ export class LdpStore implements IStore<Resource> {
     serverPagination?: ServerPaginationOptions,
     serverSearch?: ServerSearchOptions,
   ) {
+    this._dataRequested = true;
     // Flatten and compact the graph, which is an issue with large containers having child permissions serialized
     // Because
     // That strategy cannot work for containers
@@ -546,6 +587,7 @@ export class LdpStore implements IStore<Resource> {
     resourceProxy: any,
     options?: CacheSetOptions,
   ) {
+    this._dataRequested = true;
     await this.cache.set(key, this._toCacheData(resourceProxy), options);
   }
 
@@ -637,9 +679,19 @@ export class LdpStore implements IStore<Resource> {
     const children = await container['listPredicate'];
     if (!children) return;
 
+    // Save all the links of the container at once
+    const subscriptions: CacheSubscription[] = [];
     for (const res of children) {
-      this.subscribeResourceTo(containerId, res['@id'] || (res as any).id);
+      const resourceId = res['@id'] || (res as any).id;
+      this._addSubscription(this.subscriptionIndex, resourceId, containerId);
+      if (resourceId && containerId)
+        subscriptions.push({
+          kind: 'container',
+          resourceId,
+          subscriberId: containerId,
+        });
     }
+    await this.cache.addSubscriptions?.(subscriptions);
   }
 
   /**
@@ -673,10 +725,14 @@ export class LdpStore implements IStore<Resource> {
             // re-fetch data
             await this.getData(expandedId, resource['@context']);
             const nestedResources = await this.getNestedResources(resource, id);
-            const resourcesToRefresh =
-              this.subscriptionVirtualContainersIndex.get(expandedId) || [];
-            const resourcesToNotify =
-              this.subscriptionIndex.get(expandedId) || [];
+            const resourcesToRefresh = await this._getSubscribers(
+              'virtualContainer',
+              expandedId,
+            );
+            const resourcesToNotify = await this._getSubscribers(
+              'container',
+              expandedId,
+            );
 
             await this.refreshResources([
               ...nestedResources,
@@ -704,6 +760,7 @@ export class LdpStore implements IStore<Resource> {
    * @returns - all the resource ids
    */
   async refreshResources(resourceIds: string[]) {
+    this._dataRequested = true;
     const uniqueIds = Array.from(new Set(resourceIds));
     const maybe = await Promise.all(
       uniqueIds.map(
@@ -774,6 +831,7 @@ export class LdpStore implements IStore<Resource> {
    * @param id - id of the resource
    */
   async getCacheStatus(id: string): Promise<CacheEntryStatus> {
+    this._dataRequested = true;
     if (!this.cache.getStatus)
       return (await this.cache.has(id)) ? 'fresh' : 'missing';
     return this.cache.getStatus(id);
@@ -790,6 +848,7 @@ export class LdpStore implements IStore<Resource> {
     serverPagination?: ServerPaginationOptions,
     serverSearch?: ServerSearchOptions,
   ): Promise<Resource | null> {
+    this._dataRequested = true;
     if (serverPagination) {
       id = appendServerPaginationToIri(id, serverPagination);
     }
@@ -815,6 +874,7 @@ export class LdpStore implements IStore<Resource> {
    * @param id - id of the resource to remove from the cache
    */
   async clearCache(id: string): Promise<void> {
+    this._dataRequested = true;
     if (await this.cache.has(id)) {
       // For federation, clear each source
       const resource = await this.get(id);
@@ -905,9 +965,14 @@ export class LdpStore implements IStore<Resource> {
       credentials: 'include',
     });
 
-    const resourcesToNotify = this.subscriptionIndex.get(expandedId) || [];
-    const resourcesToRefresh =
-      this.subscriptionVirtualContainersIndex.get(expandedId) || [];
+    const resourcesToNotify = await this._getSubscribers(
+      'container',
+      expandedId,
+    );
+    const resourcesToRefresh = await this._getSubscribers(
+      'virtualContainer',
+      expandedId,
+    );
 
     this.refreshResources([...resourcesToNotify, ...resourcesToRefresh]).then(
       resourceIds => this.notifyResources(resourceIds),
@@ -978,11 +1043,8 @@ export class LdpStore implements IStore<Resource> {
    * @param nestedResourceId - id of the resource which will change
    */
   subscribeResourceTo(resourceId: string, nestedResourceId: string) {
-    const existingSubscriptions =
-      this.subscriptionIndex.get(nestedResourceId) || [];
-    this.subscriptionIndex.set(nestedResourceId, [
-      ...new Set([...existingSubscriptions, resourceId]),
-    ]);
+    this._addSubscription(this.subscriptionIndex, nestedResourceId, resourceId);
+    this._saveSubscription('container', nestedResourceId, resourceId);
   }
 
   /**
@@ -994,11 +1056,59 @@ export class LdpStore implements IStore<Resource> {
     virtualContainerId: string,
     nestedResourceId: string,
   ) {
-    const existingSubscriptions =
-      this.subscriptionVirtualContainersIndex.get(nestedResourceId) || [];
-    this.subscriptionVirtualContainersIndex.set(nestedResourceId, [
-      ...new Set([...existingSubscriptions, virtualContainerId]),
+    this._addSubscription(
+      this.subscriptionVirtualContainersIndex,
+      nestedResourceId,
+      virtualContainerId,
+    );
+    this._saveSubscription(
+      'virtualContainer',
+      nestedResourceId,
+      virtualContainerId,
+    );
+  }
+
+  private _addSubscription(
+    index: Map<string, any>,
+    resourceId: string,
+    subscriberId: string,
+  ) {
+    index.set(resourceId, [
+      ...new Set([...(index.get(resourceId) || []), subscriberId]),
     ]);
+  }
+
+  /** Save a link in the cache, when it is able to keep it after a reload */
+  private _saveSubscription(
+    kind: CacheSubscriptionKind,
+    resourceId: string,
+    subscriberId: string,
+  ) {
+    if (!resourceId || !subscriberId) return;
+    this.cache
+      .addSubscriptions?.([{ kind, resourceId, subscriberId }])
+      .catch(error => console.error(resourceId, error));
+  }
+
+  /**
+   * Containers linked to a resource: the ones of this instance, and the ones
+   * saved in the cache before a reload.
+   */
+  private async _getSubscribers(
+    kind: CacheSubscriptionKind,
+    resourceId: string,
+  ): Promise<string[]> {
+    const index =
+      kind === 'container'
+        ? this.subscriptionIndex
+        : this.subscriptionVirtualContainersIndex;
+    let saved: string[] = [];
+    try {
+      saved = (await this.cache.getSubscribers?.(kind, resourceId)) ?? [];
+    } catch (error) {
+      console.error(resourceId, error);
+    }
+    return [...new Set<string>([...(index.get(resourceId) || []), ...saved])];
   }
 
   /**

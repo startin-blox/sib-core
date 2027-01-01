@@ -120,6 +120,8 @@ StoreService.init({
 });
 ```
 
+Importing the package creates the default store, so `init` applies its `options` to the store which already exists. It must therefore be called **before any data is requested**, otherwise it keeps the store as it is and warns with `console.warn` that it did not apply its options. This is the way to choose the cache of the default store, with `options.cacheManager` — see [Persistent cache (IndexedDBCacheManager)](#persistent-cache-indexeddbcachemanager).
+
 #### `getInstance(): IStore<any>`
 
 Get the current store instance. Creates a default LDP store if none exists.
@@ -731,6 +733,27 @@ StoreService.init({
 });
 ```
 
+`StoreService.init` is the way to choose the cache of the default store. Importing the package creates that store, so `init` must be called **before any data is requested** — right after the import, before the components are loaded:
+
+```html
+<script type="module">
+  import {
+    IndexedDBCacheManager,
+    StoreService,
+    StoreType,
+  } from '../dist/store.js';
+
+  StoreService.init({
+    type: StoreType.LDP,
+    options: { cacheManager: new IndexedDBCacheManager() },
+  });
+
+  await import('../dist/index.js'); // the components, which request their data
+</script>
+```
+
+Called later, `init` keeps the store as it is and warns with `console.warn` that it did not apply its options; replacing the cache then would lose the resources which are already loaded. An application which never calls `init` keeps the in-memory cache.
+
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `databaseName` | `string` | `'CacheManagerDB'` | Name of the IndexedDB database. It isolates the cached resources: two managers with different names never read the data of each other. |
@@ -747,6 +770,12 @@ Each resource is saved with the time it was saved. `cache.getStatus(ref)` tells 
 | `missing` | Not in the cache. |
 
 Only a complete fetch of a resource makes it fresh again. When a resource which is already cached is completed with partial data — an item referenced by a list, for instance — the time of the older data is kept: a list which is loaded often does not keep its items from expiring.
+
+#### Containers after a reload
+
+The store remembers which containers must be updated when a resource changes: those which list it, and those registered with `subscribeResourceTo` or `subscribeVirtualContainerTo`. These links are saved in the database, so that an edit or a deletion made after a reload still updates the containers. They are read one resource at a time, only when it changes, and are removed by `cache.clear()` and `clearOnLogout()`.
+
+Upgrading from a version which did not save them empties the existing database once. A custom cache manager which persists resources can save the links too, with the optional `addSubscriptions` and `getSubscribers` methods.
 
 #### Users and logout
 

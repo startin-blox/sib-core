@@ -116,6 +116,11 @@ export interface IStore<T> {
   ): string | null;
 
   // Optional methods that some stores implement
+  /**
+   * Takes the options of a `StoreService.init` call made after the store was
+   * created, and returns the names of the options it could not apply.
+   */
+  applyOptions?(options: StoreOptions): string[];
   queryIndex?(options: IndexQueryOptions): Promise<any[]>;
   setLocalData?(
     data: object,
