@@ -7,6 +7,7 @@ const DATA = 'http://0.0.0.0:3000/examples/data/ai/cypress';
 const ROOT_INDEX = `${DATA}/3DObjects-index.jsonld`;
 const TITLE_INDEX = `${DATA}/3DObjects-title-index.jsonld`;
 const COUNTRY_INDEX = `${DATA}/3DObjects-country-index.jsonld`;
+const CAS_INDEX = `${DATA}/titles/cas.jsonld`;
 const RDF_TYPE = 'tc:3DObject';
 
 /** The answer of a server which has no index at that address. */
@@ -37,6 +38,19 @@ const ids = async (resources: any[]): Promise<string[]> => {
 
 const object = (number: string) => `${DATA}/3DObjects/${number}.jsonld`;
 const objects = (numbers: string[]) => numbers.map(object).sort();
+
+/** What the `cas` prefix finds. */
+const CASTLES = objects([
+  '106',
+  '111',
+  '117',
+  '131',
+  '132',
+  '134',
+  '135',
+  '143',
+  '144',
+]);
 
 const titles = (win: any, value: string, dataSrcIndex = ROOT_INDEX) =>
   win.sibStore.queryIndex({
@@ -128,10 +142,94 @@ describe('index search', { testIsolation: false }, function () {
       });
     });
 
-    it('fails when a sub-index is missing', () => {
+    it('fails when the only sub-index it needs is missing', () => {
       cy.intercept('GET', TITLE_INDEX, NOT_FOUND);
       cy.window().then(async (win: any) => {
         expectMissing(await settle(titles(win, 'cas')), TITLE_INDEX, 404);
+      });
+    });
+
+    it('fails when the only final index it needs is missing', () => {
+      cy.intercept('GET', CAS_INDEX, NOT_FOUND);
+      cy.window().then(async (win: any) => {
+        expectMissing(await settle(titles(win, 'cas')), CAS_INDEX, 404);
+      });
+    });
+
+    it('fails when the only final index it needs cannot be read', () => {
+      cy.intercept('GET', CAS_INDEX, {
+        statusCode: 200,
+        headers: { 'content-type': 'text/html' },
+        body: '<!DOCTYPE html><html><body>Please log in</body></html>',
+      });
+      cy.window().then(async (win: any) => {
+        expectMissing(await settle(titles(win, 'cas')), CAS_INDEX, 200);
+      });
+    });
+
+    describe('among several which match', () => {
+      const TWO_INDEX = `${DATA}/two-title-index.jsonld`;
+      const SECOND_INDEX = `${DATA}/titles/second.jsonld`;
+      const entry = (id: string, subIndex: string) => ({
+        '@id': `${TWO_INDEX}#${id}`,
+        '@type': 'idx:IndexEntry',
+        'idx:hasShape': {
+          '@type': 'sh:NodeShape',
+          'sh:closed': 'false',
+          'sh:property': [
+            { 'sh:path': 'rdf:type', 'sh:hasValue': { '@id': RDF_TYPE } },
+            { 'sh:path': 'tc:title', 'sh:pattern': 'cas.*' },
+          ],
+        },
+        'idx:hasSubIndex': subIndex,
+      });
+
+      /** An index with two final indexes for the same prefix. */
+      const twoFinalIndexes = (second: any) => {
+        cy.intercept('GET', TWO_INDEX, {
+          headers: { 'content-type': 'application/ld+json' },
+          body: {
+            '@context': 'https://cdn.startinblox.com/owl/context-bis.jsonld',
+            '@graph': [
+              { '@type': 'idx:Index', '@id': TWO_INDEX },
+              entry('first', CAS_INDEX),
+              entry('second', SECOND_INDEX),
+            ],
+          },
+        });
+        cy.intercept('GET', SECOND_INDEX, second).as('second');
+      };
+
+      const answers: [string, any][] = [
+        ['missing', NOT_FOUND],
+        ['forbidden', { statusCode: 403, body: '' }],
+        ['not JSON-LD', { statusCode: 200, body: '<!DOCTYPE html><html>' }],
+      ];
+      for (const [name, answer] of answers) {
+        it(`keeps the results of the others when one is ${name}`, () => {
+          twoFinalIndexes(answer);
+          cy.window().then(async (win: any) => {
+            const warn = cy.spy(win.console, 'warn');
+            const settled = await settle(titles(win, 'cas', TWO_INDEX));
+            expect(settled.never, 'the query answers').to.equal(undefined);
+            expect(settled.error).to.equal(undefined);
+            expect(await ids(settled.value as any[])).to.deep.equal(CASTLES);
+            const warnings = warn.args.map(args => args.join(' ')).join('\n');
+            warn.restore();
+            expect(warnings).to.contain('incomplete');
+            expect(warnings).to.contain(SECOND_INDEX);
+          });
+          cy.get('@second.all').should('have.length.at.least', 1);
+        });
+      }
+
+      it('fails when none of them can be read', () => {
+        twoFinalIndexes(NOT_FOUND);
+        cy.intercept('GET', CAS_INDEX, NOT_FOUND);
+        cy.window().then(async (win: any) => {
+          const settled = await settle(titles(win, 'cas', TWO_INDEX));
+          expectMissing(settled, CAS_INDEX, 404);
+        });
       });
     });
 

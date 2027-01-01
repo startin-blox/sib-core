@@ -406,35 +406,33 @@ async queryIndexConjunction(options: ConjunctionQueryOptions): Promise<any[]>
 
 ## Failures of an index load
 
-Every load of an index which fails rejects the promise of `queryIndex()` and
-`queryIndexConjunction()`, whatever the level of that index: the root index, a
-sub-index or a final index. A load fails when the answer is not a success (404,
-403, …), or when its body is not a JSON-LD index.
+The load of an index fails when the answer is not a success (404, 403, …), or
+when its body is not JSON-LD. What a search does then depends on which index
+failed:
+
+| what failed | `queryIndex()` |
+| --- | --- |
+| the root index, the one the query is given | rejects |
+| every index that could hold results | rejects |
+| some of them, while others answered | gives the results of the others, and a warning in the console names what is missing |
+
+An index that the query does not need is not read, so its failure has no
+effect.
 
 The promise rejects with an `IndexLoadError`, whose message gives the address
-of the index and the status of the answer:
+of the index and the status of the answer. The error also carries them in
+`address` and `status`:
 
 ```
 The index http://example.com/3DObjects-title-index.jsonld could not be loaded: HTTP 404
 ```
 
-The error carries them as well, in `address` and `status`.
+`queryIndexConjunction()` rejects as soon as the query of one of its fields
+does. Two searches that run at the same time on different indexes do not
+disturb each other.
 
-**A sub-index which fails fails the whole query.** When a query reads several
-sub-indexes and one of them fails while the others answer, the query rejects
-and gives no resource at all: a search never answers with results which are
-known to be incomplete. The strategies of the semantizer keep the failure of a
-sub-index for themselves, so the provider listens to the loads of its own
-indexes instead of waiting for a stream of results which never ends.
-
-**Only the failures of its own indexes reject a query.** Two searches which
-run at the same time on different indexes do not disturb each other: a query
-rejects on the failure of an index it reads itself, and `queryIndexConjunction`
-rejects as soon as one of its queries does.
-
-Callers must handle the rejection instead of waiting: `solid-display` hides its
-loader and shows no result, and the prompt search answers with the status
-`error` and the error.
+Callers must handle the rejection: `solid-display` hides its loader and adds no
+result, and the prompt search answers with the status `error`.
 
 ## Endpoint Requirements
 

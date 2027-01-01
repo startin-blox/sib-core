@@ -26,7 +26,10 @@ import {
 } from '@semantizer/util-index-querying-strategy-shacl-final';
 import { ValidatorImpl } from '@semantizer/util-shacl-validator-default';
 import N3 from 'n3';
-import { onIndexLoadFailure } from '../semantizer/index-load-failure.ts';
+import {
+  type IndexLoadError,
+  onIndexLoadFailure,
+} from '../semantizer/index-load-failure.ts';
 import type LoaderQuadStreamCore from '../semantizer/index-loader-quad.ts';
 import type IndexLoader from '../semantizer/index-loader.ts';
 
@@ -36,8 +39,12 @@ declare global {
   var SEMANTIZER_QUAD_STREAM_LOADER: LoaderQuadStreamCore;
 }
 
-/** The addresses of the indexes a query reads, given to its strategies. */
-type ReadIndexes = (address: string) => void;
+/**
+ * Told by the strategies of a query which indexes it reads. The `root` index is
+ * the one the query is given, a `sub` index points to other indexes, and a
+ * `final` index holds the targets.
+ */
+type ReadIndexes = (address: string, level: 'root' | 'sub' | 'final') => void;
 
 /** The address an index is asked for with, without its fragment. */
 function indexAddress(uri: string): string {
@@ -66,7 +73,7 @@ class FinalIndexStrategyOfQuery extends IndexStrategyFinalShapeDefaultImpl {
   }
 
   protected override process(index: Index): Promise<void> {
-    this.readIndexes(index.getBaseUri().value);
+    this.readIndexes(index.getBaseUri().value, 'sub');
     return super.process(index);
   }
 }
@@ -92,7 +99,7 @@ class IndexStrategyOfQuery extends IndexQueryingStrategyShaclUsingFinalIndex {
   }
 
   override process(finalIndex: Index): Promise<void> {
-    this.readIndexes(finalIndex.getBaseUri().value);
+    this.readIndexes(finalIndex.getBaseUri().value, 'final');
     return super.process(finalIndex);
   }
 }
@@ -198,7 +205,7 @@ export class SolidIndexingSearchProvider implements SearchProvider {
     // Data URLs are not subject to the same CSP restrictions as blob URLs
     const base64Data = btoa(unescape(encodeURIComponent(jsonString)));
     const dataUrl = `data:application/ld+json;base64,${base64Data}`;
-    readIndexes(dataUrl);
+    readIndexes(dataUrl, 'root');
 
     // Load through SEMANTIZER with indexFactory to get proper index mixins
     const index = await SEMANTIZER.load(dataUrl, indexFactory);
@@ -211,28 +218,50 @@ export class SolidIndexingSearchProvider implements SearchProvider {
    * @returns Promise resolving to an array of matching resources
    */
   async query(options: IndexQueryOptions): Promise<any[]> {
-    // The addresses of the indexes this query reads, at any level.
+    // The indexes this query reads. The strategy also reads the root as if it
+    // were a sub-index: it stays the root.
+    let root = '';
     const addresses = new Set<string>();
-    const readIndexes: ReadIndexes = address =>
-      addresses.add(indexAddress(address));
+    const finalIndexes = new Set<string>();
+    const readIndexes: ReadIndexes = (uri, level) => {
+      const address = indexAddress(uri);
+      addresses.add(address);
+      if (level === 'root') root = address;
+      if (level === 'final') finalIndexes.add(address);
+    };
 
+    // The strategies of the semantizer only log the failures of the indexes
+    // they read. Without its root index a query never ends, so it is rejected
+    // at once; the other failures are looked at when the query ends. Another
+    // query may be reading an index which fails at the same time: only the
+    // indexes of this one count.
+    const failures = new Map<string, IndexLoadError>();
     let stopListening = () => {};
-    // The strategies of the semantizer log the failures of the indexes they
-    // read themselves and never end their stream: without this listener, a
-    // query on an index which fails at any level would wait forever. Only the
-    // failures of its own indexes reject it: another query may be reading an
-    // index which fails at the same time.
-    const failed = new Promise<never>((_resolve, reject) => {
+    const rootFailed = new Promise<never>((_resolve, reject) => {
       stopListening = onIndexLoadFailure(error => {
-        if (addresses.has(indexAddress(error.address))) reject(error);
+        const address = indexAddress(error.address);
+        if (address === root) reject(error);
+        else if (addresses.has(address)) failures.set(address, error);
       });
     });
 
     try {
-      return await Promise.race([
+      const resources = await Promise.race([
         this.queryIndex(options, readIndexes),
-        failed,
+        rootFailed,
       ]);
+      const [firstFailure] = failures.values();
+      if (firstFailure) {
+        const answered = [...finalIndexes].some(
+          address => !failures.has(address),
+        );
+        if (!answered) throw firstFailure;
+        console.warn(
+          '⚠️ [SolidIndexingSearchProvider.query] The results are incomplete:',
+          ...[...failures.values()].map(error => error.message),
+        );
+      }
+      return resources;
     } catch (error) {
       // A query which fails never reaches the end of its stream: remove the
       // DSP headers it set on the global loaders.
@@ -300,7 +329,7 @@ export class SolidIndexingSearchProvider implements SearchProvider {
         return [];
       }
 
-      readIndexes(indexUri);
+      readIndexes(indexUri, 'root');
     }
 
     const filterFields = Object.entries(options.filterValues);

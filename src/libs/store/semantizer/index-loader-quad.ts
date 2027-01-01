@@ -68,19 +68,29 @@ export default class LoaderQuadStreamCore
     const parserJsonld = new ParserJsonld({
       documentLoader: contextDocumentLoader,
     });
-    const quads = parserJsonld.import(input);
-    // The strategies only log the errors of a stream: tell the listeners, so
-    // that a query which reads a sub-index does not wait for an answer.
-    let ended = false;
-    quads.on('end', () => {
-      ended = true;
-    });
-    quads.on('error', error => {
+    // Read every quad before giving them: an error in the middle of a stream
+    // does not reach the strategies, which would wait for its end forever.
+    const quads: Quad[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const stream = parserJsonld.import(input);
+        stream.on('data', (quad: Quad) => quads.push(quad));
+        stream.on('end', () => resolve());
+        stream.on('error', reject);
+      });
+    } catch (error) {
       console.error('[LoaderQuadStreamCore] Error loading quads', error);
-      if (ended) return;
-      indexLoadFailure(uri, response, 'the answer is not a JSON-LD index');
-    });
+      throw indexLoadFailure(
+        uri,
+        response,
+        'the answer is not a JSON-LD index',
+      );
+    }
 
-    return quads;
+    // `Readable.from` does not exist in the browser version of `stream`.
+    const answer = new Readable({ objectMode: true, read: () => {} });
+    for (const quad of quads) answer.push(quad);
+    answer.push(null);
+    return answer as unknown as Stream<Quad>;
   }
 }
