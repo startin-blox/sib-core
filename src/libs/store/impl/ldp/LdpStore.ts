@@ -19,6 +19,8 @@ import type {
   CacheEntryStatus,
   CacheManagerInterface,
   CacheSetOptions,
+  CacheSubscription,
+  CacheSubscriptionKind,
 } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
@@ -677,9 +679,19 @@ export class LdpStore implements IStore<Resource> {
     const children = await container['listPredicate'];
     if (!children) return;
 
+    // Save all the links of the container at once
+    const subscriptions: CacheSubscription[] = [];
     for (const res of children) {
-      this.subscribeResourceTo(containerId, res['@id'] || (res as any).id);
+      const resourceId = res['@id'] || (res as any).id;
+      this._addSubscription(this.subscriptionIndex, resourceId, containerId);
+      if (resourceId && containerId)
+        subscriptions.push({
+          kind: 'container',
+          resourceId,
+          subscriberId: containerId,
+        });
     }
+    await this.cache.addSubscriptions?.(subscriptions);
   }
 
   /**
@@ -713,10 +725,14 @@ export class LdpStore implements IStore<Resource> {
             // re-fetch data
             await this.getData(expandedId, resource['@context']);
             const nestedResources = await this.getNestedResources(resource, id);
-            const resourcesToRefresh =
-              this.subscriptionVirtualContainersIndex.get(expandedId) || [];
-            const resourcesToNotify =
-              this.subscriptionIndex.get(expandedId) || [];
+            const resourcesToRefresh = await this._getSubscribers(
+              'virtualContainer',
+              expandedId,
+            );
+            const resourcesToNotify = await this._getSubscribers(
+              'container',
+              expandedId,
+            );
 
             await this.refreshResources([
               ...nestedResources,
@@ -949,9 +965,14 @@ export class LdpStore implements IStore<Resource> {
       credentials: 'include',
     });
 
-    const resourcesToNotify = this.subscriptionIndex.get(expandedId) || [];
-    const resourcesToRefresh =
-      this.subscriptionVirtualContainersIndex.get(expandedId) || [];
+    const resourcesToNotify = await this._getSubscribers(
+      'container',
+      expandedId,
+    );
+    const resourcesToRefresh = await this._getSubscribers(
+      'virtualContainer',
+      expandedId,
+    );
 
     this.refreshResources([...resourcesToNotify, ...resourcesToRefresh]).then(
       resourceIds => this.notifyResources(resourceIds),
@@ -1022,11 +1043,8 @@ export class LdpStore implements IStore<Resource> {
    * @param nestedResourceId - id of the resource which will change
    */
   subscribeResourceTo(resourceId: string, nestedResourceId: string) {
-    const existingSubscriptions =
-      this.subscriptionIndex.get(nestedResourceId) || [];
-    this.subscriptionIndex.set(nestedResourceId, [
-      ...new Set([...existingSubscriptions, resourceId]),
-    ]);
+    this._addSubscription(this.subscriptionIndex, nestedResourceId, resourceId);
+    this._saveSubscription('container', nestedResourceId, resourceId);
   }
 
   /**
@@ -1038,11 +1056,59 @@ export class LdpStore implements IStore<Resource> {
     virtualContainerId: string,
     nestedResourceId: string,
   ) {
-    const existingSubscriptions =
-      this.subscriptionVirtualContainersIndex.get(nestedResourceId) || [];
-    this.subscriptionVirtualContainersIndex.set(nestedResourceId, [
-      ...new Set([...existingSubscriptions, virtualContainerId]),
+    this._addSubscription(
+      this.subscriptionVirtualContainersIndex,
+      nestedResourceId,
+      virtualContainerId,
+    );
+    this._saveSubscription(
+      'virtualContainer',
+      nestedResourceId,
+      virtualContainerId,
+    );
+  }
+
+  private _addSubscription(
+    index: Map<string, any>,
+    resourceId: string,
+    subscriberId: string,
+  ) {
+    index.set(resourceId, [
+      ...new Set([...(index.get(resourceId) || []), subscriberId]),
     ]);
+  }
+
+  /** Save a link in the cache, when it is able to keep it after a reload */
+  private _saveSubscription(
+    kind: CacheSubscriptionKind,
+    resourceId: string,
+    subscriberId: string,
+  ) {
+    if (!resourceId || !subscriberId) return;
+    this.cache
+      .addSubscriptions?.([{ kind, resourceId, subscriberId }])
+      .catch(error => console.error(resourceId, error));
+  }
+
+  /**
+   * Containers linked to a resource: the ones of this instance, and the ones
+   * saved in the cache before a reload.
+   */
+  private async _getSubscribers(
+    kind: CacheSubscriptionKind,
+    resourceId: string,
+  ): Promise<string[]> {
+    const index =
+      kind === 'container'
+        ? this.subscriptionIndex
+        : this.subscriptionVirtualContainersIndex;
+    let saved: string[] = [];
+    try {
+      saved = (await this.cache.getSubscribers?.(kind, resourceId)) ?? [];
+    } catch (error) {
+      console.error(resourceId, error);
+    }
+    return [...new Set<string>([...(index.get(resourceId) || []), ...saved])];
   }
 
   /**

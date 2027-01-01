@@ -4,6 +4,8 @@ import type {
   CacheEntryStatus,
   CacheManagerInterface,
   CacheSetOptions,
+  CacheSubscription,
+  CacheSubscriptionKind,
 } from './CacheManager.ts';
 import { InMemoryCacheManager } from './InMemory.ts';
 
@@ -12,10 +14,12 @@ const DB_NAME = 'CacheManagerDB';
  * Version 1 stored the resources flat, with '@id' renamed to 'id', which
  * overwrote a resource property named 'id'. Version 2 stored them as
  * { id, resource } records. Version 3 adds the time each record was saved.
+ * Version 4 adds the links between the resources and their containers.
  */
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const RESOURCES_STORE = 'resources';
 const URL_TO_ID_STORE = 'urlToId';
+const SUBSCRIPTIONS_STORE = 'subscriptions';
 /** Index of the URL → @id mappings, to delete every mapping of an @id. */
 const ID_INDEX = 'id';
 
@@ -282,7 +286,11 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
           const db = request.result;
           // Records of the previous version cannot be read with the new shape,
           // dropping them is cheaper than migrating them.
-          for (const storeName of [RESOURCES_STORE, URL_TO_ID_STORE]) {
+          for (const storeName of [
+            RESOURCES_STORE,
+            URL_TO_ID_STORE,
+            SUBSCRIPTIONS_STORE,
+          ]) {
             if (db.objectStoreNames.contains(storeName))
               db.deleteObjectStore(storeName);
           }
@@ -293,6 +301,10 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
             keyPath: 'url',
           });
           urlToId.createIndex(ID_INDEX, 'id', { unique: false });
+          // One record per link: saving a link twice keeps a single one
+          db.createObjectStore(SUBSCRIPTIONS_STORE, {
+            keyPath: ['kind', 'resourceId', 'subscriberId'],
+          });
         };
 
         request.onsuccess = () => {
@@ -672,19 +684,77 @@ export class IndexedDBCacheManager implements CacheManagerInterface {
   }
 
   /**
-   * Clears the entire cache and all URL-to-ID mappings.
+   * Saves links between resources and containers. When IndexedDB cannot be
+   * used, nothing is saved: the store keeps them in memory for the page.
+   *
+   * @param subscriptions - links to save
+   */
+  async addSubscriptions(subscriptions: CacheSubscription[]): Promise<void> {
+    if (subscriptions.length === 0) return;
+    try {
+      await this.withDb(
+        async db => {
+          const tx = db.transaction(SUBSCRIPTIONS_STORE, 'readwrite');
+          const done = this.transactionDone(tx);
+          try {
+            const store = tx.objectStore(SUBSCRIPTIONS_STORE);
+            for (const subscription of subscriptions) store.put(subscription);
+          } catch (error) {
+            // Rejecting `done` must not surface as an unhandled rejection
+            await done.catch(() => undefined);
+            throw error;
+          }
+          await done;
+        },
+        async () => undefined,
+      );
+    } catch (error) {
+      this.warnWriteFailed(error);
+    }
+  }
+
+  /**
+   * Returns the containers saved for a resource.
+   *
+   * @param kind - kind of link
+   * @param resourceId - id of the resource which changes
+   */
+  async getSubscribers(
+    kind: CacheSubscriptionKind,
+    resourceId: string,
+  ): Promise<string[]> {
+    return this.withDb(
+      async db => {
+        const tx = db.transaction(SUBSCRIPTIONS_STORE, 'readonly');
+        // An array sorts after any string: every subscriber is in this range
+        const range = IDBKeyRange.bound(
+          [kind, resourceId],
+          [kind, resourceId, []],
+        );
+        const keys = await this.request(
+          tx.objectStore(SUBSCRIPTIONS_STORE).getAllKeys(range),
+        );
+        return keys.map(key => (key as string[])[2]);
+      },
+      async () => [],
+    );
+  }
+
+  /**
+   * Clears the entire cache, all URL-to-ID mappings and all links.
    */
   async clear(): Promise<void> {
     this.kept.clear();
     return this.withDb(
       async db => {
         const tx = db.transaction(
-          [RESOURCES_STORE, URL_TO_ID_STORE],
+          [RESOURCES_STORE, URL_TO_ID_STORE, SUBSCRIPTIONS_STORE],
           'readwrite',
         );
         const done = this.transactionDone(tx);
         tx.objectStore(RESOURCES_STORE).clear();
         tx.objectStore(URL_TO_ID_STORE).clear();
+        tx.objectStore(SUBSCRIPTIONS_STORE).clear();
         await done;
       },
       () => this.memory.clear(),
