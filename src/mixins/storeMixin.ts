@@ -153,12 +153,28 @@ const StoreMixin = {
       serverPagination,
       serverSearch,
     );
-    this._resource = await this.store.get(this.resourceId);
+    // The page which was loaded last is the one to show
+    this.shownPage = [serverPagination, serverSearch];
+    this._resource = await this.getShownResource();
     this.updateDOM();
   },
 
+  /** The page or search shown, or the container when it is not cached */
+  async getShownResource(): Promise<Resource | null> {
+    const [serverPagination, serverSearch] = this.shownPage ?? [];
+    if (serverPagination || serverSearch) {
+      const page = await this.store.get(
+        this.resourceId,
+        serverPagination,
+        serverSearch,
+      );
+      if (page) return page;
+    }
+    return this.store.get(this.resourceId);
+  },
+
   async syncResourceWithCache(): Promise<void> {
-    this._resource = await this.store.get(this.resourceId); // TODO: temp fix!!
+    this._resource = await this.getShownResource(); // TODO: temp fix!!
   },
   toggleLoaderHidden(toggle: boolean): void {
     if (this.loader) this.loader.toggleAttribute('hidden', toggle);
@@ -172,7 +188,7 @@ const StoreMixin = {
       !!this.element.getAttribute('data-src-index');
 
     if (!indexServerSearch) {
-      this._resource = await this.store.get(this.resourceId);
+      this._resource = await this.getShownResource();
       this.toggleLoaderHidden(false);
     }
 
