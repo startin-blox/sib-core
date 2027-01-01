@@ -1,5 +1,8 @@
 /node_modules
 /dist
+/dist-store-node
+/store-package
+/startinblox-store-*.tgz
 /cache
 coverage
 .nyc_output
