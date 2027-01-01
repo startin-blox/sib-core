@@ -11,6 +11,7 @@ import type {
 import { LoaderBase } from '@semantizer/util-loader-base';
 import { contextDocumentLoader } from '../contexts/index.ts';
 import { StoreService } from '../storeService.ts';
+import { indexLoadFailure, readIndexAnswer } from './index-load-failure.ts';
 
 export default class LoaderQuadStreamCore
   extends LoaderBase
@@ -50,17 +51,14 @@ export default class LoaderQuadStreamCore
     console.log('[LoaderQuadStreamCore] Loading URI:', uri);
     console.log('[LoaderQuadStreamCore] Custom headers:', this.customHeaders);
     console.log('[LoaderQuadStreamCore] Final headers:', headers);
-    const response = await store.fetchAuthn(uri, {
-      method: 'GET',
-      headers: headers,
-      credentials: 'include',
-    });
+    const { response, text: responseText } = await readIndexAnswer(uri, () =>
+      store.fetchAuthn(uri, {
+        method: 'GET',
+        headers: headers,
+        credentials: 'include',
+      }),
+    );
 
-    if (!response.ok) {
-      throw new Error();
-    }
-
-    const responseText = await response.text();
     const input = new Readable({
       read: () => {
         input.push(responseText);
@@ -70,8 +68,29 @@ export default class LoaderQuadStreamCore
     const parserJsonld = new ParserJsonld({
       documentLoader: contextDocumentLoader,
     });
-    const quads = parserJsonld.import(input);
+    // Read every quad before giving them: an error in the middle of a stream
+    // does not reach the strategies, which would wait for its end forever.
+    const quads: Quad[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const stream = parserJsonld.import(input);
+        stream.on('data', (quad: Quad) => quads.push(quad));
+        stream.on('end', () => resolve());
+        stream.on('error', reject);
+      });
+    } catch (error) {
+      console.error('[LoaderQuadStreamCore] Error loading quads', error);
+      throw indexLoadFailure(
+        uri,
+        response,
+        'the answer is not a JSON-LD index',
+      );
+    }
 
-    return quads;
+    // `Readable.from` does not exist in the browser version of `stream`.
+    const answer = new Readable({ objectMode: true, read: () => {} });
+    for (const quad of quads) answer.push(quad);
+    answer.push(null);
+    return answer as unknown as Stream<Quad>;
   }
 }
