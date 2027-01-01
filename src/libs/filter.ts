@@ -6,6 +6,7 @@ import {
   uniqID,
 } from './helpers.ts';
 import type { Query, SearchQuery } from './interfaces.ts';
+import { platform } from './store/platform/index.ts';
 
 /**
  * Check if the field is a set
@@ -133,8 +134,8 @@ const cacheFieldsProps = (
   fields: string,
   searchForm: any,
 ) => {
-  if (!window.cachePropsSearchFilter[cacheKey]) {
-    window.cachePropsSearchFilter[cacheKey] = {
+  if (!platform.globals.cachePropsSearchFilter[cacheKey]) {
+    platform.globals.cachePropsSearchFilter[cacheKey] = {
       setFields: isSet(filter, fields) ? getSet(filter, fields) : null,
       setSearchFields: isSearchField(filter, searchForm)
         ? getSearchField(filter, searchForm)
@@ -222,10 +223,12 @@ const matchFilter = async (
   const cacheKey = `${filter}_${filterId}`;
   cacheFieldsProps(cacheKey, filter, fieldsAttr, searchForm);
 
-  if (window.cachePropsSearchFilter[cacheKey].setFields !== null) {
-    fields = window.cachePropsSearchFilter[cacheKey].setFields;
-  } else if (window.cachePropsSearchFilter[cacheKey].setSearchFields !== null) {
-    fields = window.cachePropsSearchFilter[cacheKey].setSearchFields;
+  if (platform.globals.cachePropsSearchFilter[cacheKey].setFields !== null) {
+    fields = platform.globals.cachePropsSearchFilter[cacheKey].setFields;
+  } else if (
+    platform.globals.cachePropsSearchFilter[cacheKey].setSearchFields !== null
+  ) {
+    fields = platform.globals.cachePropsSearchFilter[cacheKey].setSearchFields;
   } else {
     // search on 1 field
     if (!(await resource[filter]) && doesResourceContainList(filter)) {
@@ -331,7 +334,7 @@ const searchInResources = (
   // Optim: use cache to do these things only once
   const filterNames = Object.keys(filters);
   const filterId = uniqID();
-  window.cachePropsSearchFilter = {};
+  platform.globals.cachePropsSearchFilter = {};
   return Promise.all(
     resources.map(async resource => {
       const match = await matchFilters(

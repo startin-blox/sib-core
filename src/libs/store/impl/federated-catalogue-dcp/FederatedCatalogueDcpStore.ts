@@ -1,6 +1,7 @@
 import type * as JSONLDContextParser from 'jsonld-context-parser';
 import type { CacheManagerInterface } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
+import { platform } from '../../platform/index.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
 import type { IStore, Resource, StoreConfig } from '../../shared/types.ts';
@@ -518,7 +519,7 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
   }
 
   notifyComponents(id: string, resource: Resource) {
-    document.dispatchEvent(
+    platform.events.dispatchEvent(
       new CustomEvent('resoureReady', {
         detail: { id, resource, fetchedResource: resource },
         bubbles: true,

@@ -1,4 +1,11 @@
+import { AuthFetchResolver } from '../../../src/libs/store/auth/AuthFetchResolver.ts';
+import { LocalKeycloakAuthManager } from '../../../src/libs/store/auth/LocalKeycloakAuthManager.ts';
 import { LocalStorageCacheMetadataManager } from '../../../src/libs/store/cache/LocalStorageCacheMetadata.ts';
+import { DataspaceConnectorStore } from '../../../src/libs/store/impl/dataspace-connector/DataspaceConnectorStore.ts';
+import {
+  FederatedCatalogueAPIWrapper,
+  type KeycloakLoginOptions,
+} from '../../../src/libs/store/impl/federated-catalogue/FederatedCatalogueAPIWrapper.ts';
 import { LdpStore } from '../../../src/libs/store/impl/ldp/LdpStore.ts';
 import {
   createBrowserPlatform,
@@ -148,6 +155,65 @@ describe('store platform', () => {
       manager.updateCache({ '@id': 'a' }, []);
       expect(node.storage.getItem('fc-cache-data-platformtest')).to.not.be.null;
       expect(localStorage.getItem('fc-cache-data-platformtest')).to.be.null;
+    });
+  });
+});
+
+describe('store platform, used by the other stores and authentication', () => {
+  let node: ReturnType<typeof createNodePlatform>;
+  const original = { ...platform };
+
+  beforeEach(() => {
+    node = createNodePlatform();
+    Object.defineProperties(platform, Object.getOwnPropertyDescriptors(node));
+  });
+
+  afterEach(() => {
+    for (const [name, value] of Object.entries(original))
+      Object.defineProperty(platform, name, { value, configurable: true });
+  });
+
+  it('keeps the language of the dataspace connector in the storage', () => {
+    localStorage.removeItem('language');
+    const { selectLanguage, _getLanguage } = DataspaceConnectorStore.prototype;
+    expect(_getLanguage()).to.equal('en');
+    selectLanguage('es');
+    expect(node.storage.getItem('language')).to.equal('es');
+    expect(_getLanguage()).to.equal('es');
+    expect(localStorage.getItem('language')).to.be.null;
+  });
+
+  it('reads the token of the federated catalogue from the storage', () => {
+    const token = { access_token: 'a', refresh_token: null, expires_at: 1 };
+    node.storage.setItem('fc_token_state', JSON.stringify(token));
+    const wrapper = new FederatedCatalogueAPIWrapper(
+      { kc_url: '' } as KeycloakLoginOptions,
+      'https://example.org',
+    );
+    expect((wrapper as any).tokenState).to.deep.equal(token);
+  });
+
+  it('finds no authentication element and does not watch the page', () => {
+    const element = document.createElement('sib-auth');
+    Object.assign(element, { getFetch: () => fetch });
+    const waiting = AuthFetchResolver.waitForAuthElement(undefined, 50);
+    document.body.appendChild(element);
+    expect(AuthFetchResolver.findAuthElement()).to.be.null;
+    return waiting
+      .then(
+        () => expect.fail('an element was found'),
+        error => expect(error.message).to.contain('No auth element'),
+      )
+      .finally(() => element.remove());
+  });
+
+  it('gets no local Keycloak token without a page', () => {
+    const manager = new LocalKeycloakAuthManager({
+      authority: 'https://example.org/realms/a',
+      clientId: 'a',
+    });
+    return manager.getAccessToken().then(token => {
+      expect(token).to.be.null;
     });
   });
 });

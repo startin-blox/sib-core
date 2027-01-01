@@ -1,4 +1,4 @@
-import { isUrlOrRelativePath } from '../../helpers.ts';
+import { isUrlOrRelativePath } from '../../store-helpers.ts';
 import type { Resource } from '../shared/types.ts';
 import type {
   CacheEntryStatus,
