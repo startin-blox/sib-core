@@ -1,0 +1,9 @@
+# Proposes new versions of the actions, which are pinned to a commit. One PR a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 } # a hacked version is often found within days
+    groups:
+      actions: { patterns: ['*'] }

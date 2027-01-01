@@ -63,6 +63,17 @@ soft=$(jq .agent.build.steps "$HERE/opencode.json")
 finished=true
 if [ "$status" != 0 ] || [ "$steps" -ge "$soft" ]; then finished=false; fi
 commits=$(git rev-list --count "$base..HEAD")
+# The results are public. Only this job knows the key, so look for it here, as it is and in base64.
+if [ -n "${OPENROUTER_API_KEY:-}" ]; then
+  { git log --format=%B -p --text "$base..agent-work"; cat "$OUT/summary.md"; } > "$OUT/published.txt"
+  if grep -qF -e "$OPENROUTER_API_KEY" -e "$(printf %s "$OPENROUTER_API_KEY" | base64 -w0 | cut -c1-40)" "$OUT/published.txt"; then
+    echo "::error::The OpenRouter key was in the work of the agent. Nothing is published. Replace the key."
+    echo "The OpenRouter key was in the work, so nothing was kept. Replace the key before the next run." > "$OUT/summary.md"
+    finished=false
+    commits=0
+  fi
+  rm "$OUT/published.txt"
+fi
 [ "$commits" -gt 0 ] && git bundle create -q "$OUT/work.bundle" "$base..agent-work"
 jq -n --argjson issue "$number" --arg model "$MODEL" --arg base "$base" --argjson cost "$cost" --argjson steps "$steps" \
   --argjson commits "$commits" --argjson exit "$status" --argjson finished "$finished" '$ARGS.named' | tee "$OUT/result.json"

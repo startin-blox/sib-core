@@ -29,9 +29,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 24 }
       - id: budget
         env:
@@ -62,7 +62,7 @@ jobs:
           gh issue view "$ISSUE" --json number,title,body > issue.json
           gh issue edit "$ISSUE" --remove-label agent:go,agent:failed --add-label agent:working
       - if: steps.pick.outputs.issue
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: issue, path: issue.json, retention-days: 7 }
 
   agent:
@@ -72,20 +72,20 @@ jobs:
     timeout-minutes: 60
     permissions: { contents: read } # the agent cannot write to GitHub
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { path: factory, sparse-checkout: .github/factory, persist-credentials: false }
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { path: work, ref: '${{ env.BASE }}', fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 24 }
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ hashFiles('work/package-lock.json') }}
       - run: npm ci
         working-directory: work
       - run: npm install -g opencode-ai@1.19.6
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: issue }
       - env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -98,7 +98,7 @@ jobs:
           [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::The OPENROUTER_API_KEY secret is missing"; exit 1; }
           factory/.github/factory/run-agent.sh
       # Public repository: the full transcript (events.jsonl, agent.log) is deliberately not uploaded.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: result
           retention-days: 7
@@ -122,14 +122,15 @@ jobs:
       FACTORY_DIR: ${{ github.workspace }}/factory/.github/factory
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { path: factory, sparse-checkout: .github/factory, persist-credentials: false }
-      - uses: actions/checkout@v7
-        with: { path: work, ref: '${{ env.BASE }}', fetch-depth: 0 }
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { path: work, ref: '${{ env.BASE }}', fetch-depth: 0 } # zizmor: ignore[artipacked] it pushes the branch, and uploads nothing
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         continue-on-error: true
         with: { name: result, path: out }
       - run: factory/.github/factory/publish.sh
       - name: Start the next issue
         if: always()
-        run: gh workflow run factory.yml --ref "${{ github.event.repository.default_branch }}"
+        env: { DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
+        run: gh workflow run factory.yml --ref "$DEFAULT_BRANCH"
