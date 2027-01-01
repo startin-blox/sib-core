@@ -14,12 +14,42 @@ git switch -q -c agent-work
 base=$(git rev-parse HEAD)
 mkdir -p .factory && cp "$HERE/test.mjs" .factory/ && echo '/.factory/' >> "$(git rev-parse --git-path info/exclude)"
 
-status=0
-OPENCODE_CONFIG="$HERE/opencode.json" OPENCODE_DISABLE_AUTOUPDATE=1 \
-  node "$HERE/guard.mjs" "$OUT/events.jsonl" \
-  opencode run --auto --format json --model "$MODEL" --title "issue-$number" \
-  < "$OUT/prompt.md" 2> "$OUT/agent.log" || status=$?
-grep '^Guard:' "$OUT/agent.log" || true
+steps_done() { jq -s '[.[] | select(.type == "step_finish")] | length' "$OUT/events.jsonl"; }
+run_agent() {
+  status=0
+  OPENCODE_CONFIG="$HERE/opencode.json" OPENCODE_DISABLE_AUTOUPDATE=1 \
+    node "$HERE/guard.mjs" "$OUT/events.jsonl" \
+    opencode run --print-logs --log-level ERROR --auto --format json --model "$MODEL" --title "issue-$number" \
+    < "$OUT/prompt.md" 2> "$OUT/agent.log" || status=$?
+  grep '^Guard:' "$OUT/agent.log" || true
+}
+# A crash before the first step has done and cost nothing: show why, which the kept results do not, and try once more.
+# 124 is a limit of guard.mjs, not a crash.
+crashed() { [ "$status" != 0 ] && [ "$status" != 124 ] && [ "$(steps_done)" = 0 ]; }
+show_crash() {
+  echo "The agent crashed before its first step (exit $status). Its last messages:"
+  { tail -n 40 "$OUT/agent.log"; jq -c 'select(.type == "error")' "$OUT/events.jsonl" | tail -n 5; } | cut -c1-500 | sed 's/^/  /'
+}
+# OpenCode ships with an older list of models and downloads the current one while it starts. When that is late, a recent
+# model is "not found" and the run crashes, so get the list first.
+case "$MODEL" in
+  openrouter/*)
+    for _ in 1 2 3; do
+      timeout 60 opencode models --refresh > "$OUT/models.txt" 2>&1 < /dev/null || true
+      if grep -qF "$MODEL" "$OUT/models.txt"; then break; fi
+      sleep "${RETRY_SECONDS:-15}"
+    done
+    grep -qF "$MODEL" "$OUT/models.txt" || echo "::warning::$MODEL is not in the list of models of OpenCode"
+    ;;
+esac
+run_agent
+if crashed; then
+  show_crash
+  echo "Trying once more."
+  sleep "${RETRY_SECONDS:-15}"
+  run_agent
+  if crashed; then show_crash; fi
+fi
 
 # Keep anything the agent forgot to commit; the reviewer sees it as a separate commit.
 git add -A
@@ -27,7 +57,7 @@ git diff --cached --quiet || git commit -q --no-verify -m "chore: uncommitted ag
 
 jq -rs '[.[] | select(.type == "text") | .part.text] | last // "The agent left no summary."' "$OUT/events.jsonl" > "$OUT/summary.md"
 cost=$(jq -s '[.[] | select(.type == "step_finish") | .part.cost // 0] | add // 0' "$OUT/events.jsonl")
-steps=$(jq -s '[.[] | select(.type == "step_finish")] | length' "$OUT/events.jsonl")
+steps=$(steps_done)
 # At its own step limit OpenCode asks the model for a summary and reports success, so count the steps here.
 soft=$(jq .agent.build.steps "$HERE/opencode.json")
 finished=true
