@@ -17,6 +17,20 @@ export interface CacheSetOptions {
   partial?: boolean;
 }
 
+/**
+ * Kind of link between a resource and a container which must be told when it
+ * changes.
+ */
+export type CacheSubscriptionKind = 'container' | 'virtualContainer';
+
+export interface CacheSubscription {
+  kind: CacheSubscriptionKind;
+  /** Resource which changes. */
+  resourceId: string;
+  /** Container to tell about the change. */
+  subscriberId: string;
+}
+
 export interface CacheManagerInterface {
   /**
    * Look up a resource by the URL it was fetched from.
@@ -87,4 +101,18 @@ export interface CacheManagerInterface {
    * be considered as never expiring.
    */
   getStatus?(ref: string): Promise<CacheEntryStatus>;
+
+  /**
+   * Save links between resources and containers. An implementation whose
+   * resources survive a reload must save them too, or a change made after the
+   * reload would leave the containers out of date. They are removed by `clear`
+   * only: `delete` keeps them, as a resource is deleted to be fetched again.
+   */
+  addSubscriptions?(subscriptions: CacheSubscription[]): Promise<void>;
+
+  /** Ids of the containers saved for a resource. */
+  getSubscribers?(
+    kind: CacheSubscriptionKind,
+    resourceId: string,
+  ): Promise<string[]>;
 }

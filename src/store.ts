@@ -7,6 +7,8 @@ import './libs/store/semantizer/semantizer.ts';
 import type {
   CacheEntryStatus,
   CacheSetOptions,
+  CacheSubscription,
+  CacheSubscriptionKind,
 } from './libs/store/cache/CacheManager.ts';
 import { IndexedDBCacheManager } from './libs/store/cache/IndexedDb.ts';
 import type { IndexedDBCacheManagerOptions } from './libs/store/cache/IndexedDb.ts';
@@ -72,6 +74,8 @@ export {
 export type {
   CacheEntryStatus,
   CacheSetOptions,
+  CacheSubscription,
+  CacheSubscriptionKind,
   ConjunctionQueryOptions,
   Container,
   GetDataArgs,

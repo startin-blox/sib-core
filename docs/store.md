@@ -748,6 +748,12 @@ Each resource is saved with the time it was saved. `cache.getStatus(ref)` tells 
 
 Only a complete fetch of a resource makes it fresh again. When a resource which is already cached is completed with partial data — an item referenced by a list, for instance — the time of the older data is kept: a list which is loaded often does not keep its items from expiring.
 
+#### Containers after a reload
+
+The store remembers which containers must be updated when a resource changes: those which list it, and those registered with `subscribeResourceTo` or `subscribeVirtualContainerTo`. These links are saved in the database, so that an edit or a deletion made after a reload still updates the containers. They are read one resource at a time, only when it changes, and are removed by `cache.clear()` and `clearOnLogout()`.
+
+Upgrading from a version which did not save them empties the existing database once. A custom cache manager which persists resources can save the links too, with the optional `addSubscriptions` and `getSubscribers` methods.
+
 #### Users and logout
 
 A persistent cache survives logouts: with a single database name, the next user of the same browser would read the data cached for the previous one. **An application with a login must use one `databaseName` per user** (for instance a name built from the identifier of the user), and clear the cache when the user logs out:
