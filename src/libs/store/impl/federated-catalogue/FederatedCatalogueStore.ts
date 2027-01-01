@@ -9,6 +9,10 @@ import {
 import { platform } from '../../platform/index.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
+import {
+  type StoreSubscriber,
+  Subscriptions,
+} from '../../shared/subscriptions.ts';
 import type { IStore, StoreConfig } from '../../shared/types.ts';
 import type { Resource } from '../../shared/types.ts';
 import { getFederatedCatalogueAPIWrapper } from './FederatedCatalogueAPIWrapper-instance.ts';
@@ -130,6 +134,9 @@ async function waitForAuthReady(maxWaitMs = 5000): Promise<boolean> {
 
 export class FederatedCatalogueStore implements IStore<any> {
   cache: CacheManagerInterface;
+  readonly subscriptions = new Subscriptions();
+  /** Why the last fetch of the catalogue failed */
+  private failure: unknown;
   private fcApi: FederatedCatalogueAPIWrapper | null = null;
   private metadataManager: LocalStorageCacheMetadataManager | null;
   private enableCaching: boolean;
@@ -477,7 +484,11 @@ export class FederatedCatalogueStore implements IStore<any> {
       return await this.getFullData(targetType);
     };
 
-    this.pendingGetData = executeGetData().finally(() => {
+    const fetching = executeGetData().catch(error => {
+      this.failure = error;
+      throw error;
+    });
+    this.pendingGetData = fetching.finally(() => {
       this.isFetching = false;
       this.pendingGetData = null;
     });
@@ -696,6 +707,9 @@ export class FederatedCatalogueStore implements IStore<any> {
         );
       }
 
+      this.failure = undefined;
+      await this.cacheResource(updatedResource['@id'], updatedResource);
+
       platform.events.dispatchEvent(
         new CustomEvent('save', {
           detail: { resource: { '@id': updatedResource?.['@id'] } },
@@ -769,6 +783,14 @@ export class FederatedCatalogueStore implements IStore<any> {
       this.metadataManager.updateCache(resource, newMetadata);
     }
 
+    // The API does not check the status: an error has no list of items
+    if (Array.isArray(dataset?.items)) {
+      this.failure = undefined;
+      this.subscriptions.notify([resource['@id']]);
+    } else {
+      this.failure = new Error('Catalogue request failed');
+    }
+
     platform.events.dispatchEvent(
       new CustomEvent('save', {
         detail: { resource: { '@id': resource?.['@id'] } },
@@ -797,7 +819,8 @@ export class FederatedCatalogueStore implements IStore<any> {
       'ldp:contains': new Array<any>(),
       permissions: ['view'],
     };
-    await this.setLocalData(localContainer, dataSrc);
+    // Not a change to report: the container is not filled yet
+    await this.storeLocalData(localContainer, dataSrc);
     return localContainer;
   }
 
@@ -817,6 +840,23 @@ export class FederatedCatalogueStore implements IStore<any> {
       return null;
     }
   }
+  subscribe(id: string, callback: StoreSubscriber): () => void {
+    return this.subscriptions.subscribe(id, callback);
+  }
+
+  /** Resource from the cache, or after a fetch of the catalogue */
+  async loadResource(id: string): Promise<Resource | null> {
+    // A fetch in progress has only partly filled the cache
+    await this.pendingGetData?.catch(() => undefined);
+    if (!this.failure) {
+      const cached = await this.get(id);
+      if (cached) return cached;
+    }
+    await this.getData({});
+    if (this.failure) throw this.failure;
+    return this.get(id);
+  }
+
   post(_resource: object, _id: string, _skipFetch?: boolean) {
     return Promise.resolve(null);
   }
@@ -852,6 +892,7 @@ export class FederatedCatalogueStore implements IStore<any> {
   async cacheResource(key: string, resourceProxy: any) {
     try {
       await this.cache.set(key, resourceProxy);
+      this.subscriptions.notify([key]);
     } catch (error) {
       console.error(
         `[FederatedCatalogueStore] Error caching resource ${key}:`,
@@ -896,6 +937,15 @@ export class FederatedCatalogueStore implements IStore<any> {
   }
 
   async setLocalData(resource: object, id: string): Promise<string | null> {
+    const stored = await this.storeLocalData(resource, id);
+    if (stored) this.subscriptions.notify([id]);
+    return stored;
+  }
+
+  private async storeLocalData(
+    resource: object,
+    id: string,
+  ): Promise<string | null> {
     try {
       const resourceWithId = {
         ...resource,

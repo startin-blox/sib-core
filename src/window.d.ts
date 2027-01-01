@@ -1,4 +1,5 @@
 import type { ContextSource } from './libs/store/contexts/index.ts';
+import type { bindResource } from './libs/store/shared/bind-resource.ts';
 import type {
   IStore,
   StoreConfig,
@@ -25,6 +26,7 @@ export declare global {
         hasSetLocalData: (store: IStore<any>) => boolean;
         hasQueryIndexConjunction: (store: IStore<any>) => boolean;
         registerContext: (url: string, source: ContextSource) => void;
+        bindResource: typeof bindResource;
       };
     };
   }

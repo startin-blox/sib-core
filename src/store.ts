@@ -16,6 +16,10 @@ import { registerContext } from './libs/store/contexts/index.ts';
 import { base_context as baseContext } from './libs/store/impl/ldp/LdpStore.ts';
 import { platform } from './libs/store/platform/index.ts';
 
+import { bindResource } from './libs/store/shared/bind-resource.ts';
+import type { ResourceState } from './libs/store/shared/bind-resource.ts';
+import type { StoreSubscriber } from './libs/store/shared/subscriptions.ts';
+
 import {
   StoreType,
   hasQueryIndex,
@@ -54,6 +58,7 @@ globals.sib.store = {
   hasSetLocalData,
   hasQueryIndexConjunction,
   registerContext,
+  bindResource,
 };
 
 // Keep backward compatibility
@@ -67,6 +72,7 @@ export {
   StoreService,
   StoreType,
   baseContext,
+  bindResource,
   sibStore,
   // Type guards (runtime)
   hasQueryIndex,
@@ -87,6 +93,8 @@ export type {
   IndexedDBCacheManagerOptions,
   LimitedResource,
   Resource,
+  ResourceState,
   StoreConfig,
   StoreInstance,
+  StoreSubscriber,
 };

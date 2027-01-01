@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { StoreService, sibStore } from '@startinblox/core/store';
+import { StoreService, bindResource, sibStore } from '@startinblox/core/store';
 
 const CONTEXT = {
   '@vocab': 'https://example.org/vocab#',
@@ -211,5 +211,45 @@ describe('Index search of a store which is not the default one', () => {
       ['/cas', 'searcher'],
       ['/object', 'searcher'],
     ]);
+  });
+});
+
+describe('Subscriptions in Node', () => {
+  it('binds a resource, reports its deletion, then nothing once ended', async () => {
+    let status = 200;
+    const id = 'http://store.test/users/1/';
+    const store = new sibStore.constructor({
+      fetchMethod: (_url, init) => {
+        if (init.method === 'DELETE') {
+          status = 404;
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        const response = new Response(
+          JSON.stringify({ '@context': CONTEXT, '@id': id, name: 'Ada' }),
+          { status, headers: { 'content-type': 'application/ld+json' } },
+        );
+        return Promise.resolve(response);
+      },
+    });
+    const states = [];
+    let notify;
+    const next = () =>
+      new Promise(resolve => {
+        notify = resolve;
+      });
+
+    let reported = next();
+    const stop = bindResource(store, id, state => {
+      states.push(state.status);
+      if (state.status !== 'loading') notify();
+    });
+    await reported;
+    reported = next();
+    await store.delete(id);
+    await reported;
+    stop();
+
+    assert.deepEqual(states, ['loading', 'ready', 'empty']);
+    assert.equal(store.subscriptions.size, 0);
   });
 });
