@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+    <title>SIB test: well-known contexts</title>
+    <script type="module" src="../../dist/index.js"></script>
+  </head>
+
+  <body>
+    <h2>LDP</h2>
+    <solid-display
+      id="ldp"
+      data-src="/examples/data/list/users/user-1.jsonld"
+      fields="name"
+    ></solid-display>
+
+    <h2>DCAT</h2>
+    <solid-display
+      id="dcat"
+      data-src="/examples/data/catalog/dcat3-catalog.jsonld"
+      fields="dcterms:title"
+    ></solid-display>
+  </body>
+</html>

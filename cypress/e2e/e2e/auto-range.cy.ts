@@ -92,59 +92,26 @@ describe('auto-range attribute', function () {
       .find('select[name="skills"]')
       .children()
       .should('have.length', 6);
-    // Each profile value visible once in the dropdown
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="profile"] > select > option',
-    )
-      .eq(1)
-      .should('contain', 'profile 1');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="profile"] > select > option',
-    )
-      .eq(2)
-      .should('contain', 'profile 2');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="profile"] > select > option',
-    )
-      .eq(3)
-      .should('contain', 'profile 3');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="profile"] > select > option',
-    )
-      .eq(4)
-      .should('contain', 'profile 4');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="profile"] > select > option',
-    )
-      .eq(5)
-      .should('contain', 'profile 5');
-
-    // Each skill value visible once in the dropdown
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="skills"] > select > option',
-    )
-      .eq(1)
-      .should('contain', 'CSS');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="skills"] > select > option',
-    )
-      .eq(2)
-      .should('contain', 'Javascript');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="skills"] > select > option',
-    )
-      .eq(3)
-      .should('contain', 'HTML');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="skills"] > select > option',
-    )
-      .eq(4)
-      .should('contain', 'DevOps');
-    cy.get(
-      '#double-auto-range > form >  solid-form-dropdown[name="skills"] > select > option',
-    )
-      .eq(5)
-      .should('contain', 'Node');
+    // Each value visible once in its dropdown. Their order is not fixed: it
+    // depends on which of the two lists is loaded first.
+    const values = {
+      profile: [
+        'profile 1',
+        'profile 2',
+        'profile 3',
+        'profile 4',
+        'profile 5',
+      ],
+      skills: ['CSS', 'Javascript', 'HTML', 'DevOps', 'Node'],
+    };
+    for (const [field, expected] of Object.entries(values)) {
+      cy.get(
+        `#double-auto-range > form >  solid-form-dropdown[name="${field}"] > select > option:not(:first-child)`,
+      ).should(options => {
+        const texts = [...options].map(option => option.textContent?.trim());
+        expect(texts).to.have.members(expected);
+      });
+    }
 
     // User(s) visible after selection
     cy.get('#double-auto-range').find('select[name="skills"]').select('HTML');

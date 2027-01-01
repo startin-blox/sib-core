@@ -1,0 +1,13 @@
+{
+  "@context": "https://www.w3.org/ns/dcat3.jsonld",
+  "@id": "/examples/data/catalog/dcat3-catalog.jsonld",
+  "@type": "dcat:Catalog",
+  "dcterms:title": "Catalog served without the network",
+  "dcat:dataset": [
+    {
+      "@id": "/examples/data/catalog/dcat3-catalog.jsonld#dataset-1",
+      "@type": "dcat:Dataset",
+      "dcterms:title": "First dataset"
+    }
+  ]
+}

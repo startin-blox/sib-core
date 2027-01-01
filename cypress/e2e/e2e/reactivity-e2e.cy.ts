@@ -32,6 +32,14 @@ describe('Reactivity e2e test2', { testIsolation: false }, function () {
       fixture: 'users-source.jsonld',
     });
 
+    // Before the visit: the page requests them as soon as it loads
+    cy.intercept('GET', 'https://ldp-server2.test/users/', {
+      fixture: 'users-nantes.jsonld',
+    });
+    cy.intercept('GET', 'https://ldp-server.test/users/', {
+      fixture: 'users-paris.jsonld',
+    });
+
     cy.visit('/examples/e2e/reactivity-e2e-test.html');
   });
 

@@ -23,6 +23,12 @@ import type {
   CacheSubscriptionKind,
 } from '../../cache/CacheManager.ts';
 import { InMemoryCacheManager } from '../../cache/InMemory.ts';
+import type { ContextSource } from '../../contexts/index.ts';
+import {
+  createContextParser,
+  jsonLdDocumentLoader,
+  registerContext as registerContextDocument,
+} from '../../contexts/index.ts';
 import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
@@ -148,7 +154,7 @@ export class LdpStore implements IStore<Resource> {
       'Content-Type': 'application/ld+json',
       'Cache-Control': 'must-revalidate',
     };
-    this.contextParser = new JSONLDContextParser.ContextParser();
+    this.contextParser = createContextParser();
     // Create a headers-aware data fetcher for the search provider
     // This wrapper properly passes DSP headers for protected resource access
     const headersAwareDataFetcher = (
@@ -231,6 +237,17 @@ export class LdpStore implements IStore<Resource> {
 
   disconnectedCallback() {
     this.cleanupAuth?.();
+  }
+
+  /**
+   * Answer a context URL with a document of the application instead of the
+   * network. The URL stays an identifier: it is not changed in the data.
+   *
+   * @param url - the URL of the context
+   * @param source - the document, or a function which gives it
+   */
+  registerContext(url: string, source: ContextSource) {
+    registerContextDocument(url, source);
   }
 
   /**
@@ -520,9 +537,13 @@ export class LdpStore implements IStore<Resource> {
       parentContext,
     );
     await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
-    const flattenedResources: any = await jsonld.flatten(resources);
+    const flattenedResources: any = await jsonld.flatten(resources, undefined, {
+      documentLoader: jsonLdDocumentLoader,
+    });
     const compactedResources: any[] = await Promise.all(
-      flattenedResources.map(async r => jsonld.compact(await r, {})),
+      flattenedResources.map(async r =>
+        jsonld.compact(await r, {}, { documentLoader: jsonLdDocumentLoader }),
+      ),
     );
     // Only the fetched resource itself is a complete fetch: the other nodes of
     // the graph are partial data merged into what is cached, which must not

@@ -375,18 +375,6 @@ describe('Store skipFetch parameter', { testIsolation: false }, () => {
 
   describe('setLocalData() method with skipFetch', () => {
     it('should call getData and clearCache when skipFetch is true', () => {
-      cy.intercept('GET', 'https://cdn.startinblox.com/owl/context.jsonld', {
-        statusCode: 200,
-        headers: {
-          'content-type': 'application/ld+json',
-          'access-control-allow-origin': '*',
-        },
-        body: {
-          '@context': {
-            foaf: 'http://xmlns.com/foaf/0.1/',
-          },
-        },
-      }).as('contextRequest');
       cy.window().then((win: any) => {
         const store = win.sibStore;
         cy.spy(store, 'getData').as('getDataSpy');
@@ -405,22 +393,11 @@ describe('Store skipFetch parameter', { testIsolation: false }, () => {
         ).should('be.null');
       });
 
-      cy.wait('@contextRequest');
-
       cy.get('@getDataSpy').should('have.been.called');
       cy.get('@clearCacheSpy').should('have.been.called');
     });
 
     it('should call getData and clearCache when skipFetch is false', () => {
-      cy.intercept('GET', 'https://cdn.startinblox.com/owl/context.jsonld', {
-        statusCode: 200,
-        headers: {
-          'content-type': 'application/ld+json',
-          'access-control-allow-origin': '*',
-        },
-        body: { '@context': {} },
-      }).as('contextRequest');
-
       cy.window().then((win: any) => {
         const store = win.sibStore;
         cy.spy(store, 'getData').as('getDataSpy');
@@ -438,8 +415,6 @@ describe('Store skipFetch parameter', { testIsolation: false }, () => {
           store.setLocalData(resource, 'store://local.test', false),
         ).should('be.null');
       });
-
-      cy.wait('@contextRequest');
 
       cy.get('@getDataSpy').should('have.been.called');
       cy.get('@clearCacheSpy').should('have.been.called');
