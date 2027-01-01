@@ -1,4 +1,9 @@
+import { FederatedCatalogueDcpStore } from '../../../src/libs/store/impl/federated-catalogue-dcp/FederatedCatalogueDcpStore.ts';
 import { LdpStore } from '../../../src/libs/store/impl/ldp/LdpStore.ts';
+import {
+  type StoreConfig,
+  StoreType,
+} from '../../../src/libs/store/shared/types.ts';
 
 const root = 'https://concurrent.example';
 const context = {
@@ -150,6 +155,29 @@ describe('stores loading the same address at the same time', () => {
         a.store,
         b.store,
       ]);
+    });
+  });
+});
+
+describe('federated catalogue DCP stores of the same endpoint', () => {
+  it('each use their own fetch function', () => {
+    cy.wrap(null).then(async () => {
+      const calls: string[] = [];
+      const userDcpStore = (user: string) =>
+        new FederatedCatalogueDcpStore({
+          type: StoreType.FederatedCatalogueDcp,
+          endpoint: root,
+          fetchImpl: () => {
+            calls.push(user);
+            return Promise.resolve(new Response('[]'));
+          },
+        } as StoreConfig);
+      await Promise.all([
+        userDcpStore('a').getData({}),
+        userDcpStore('b').getData({}),
+      ]);
+
+      expect(calls).to.deep.equal(['a', 'b']);
     });
   });
 });
