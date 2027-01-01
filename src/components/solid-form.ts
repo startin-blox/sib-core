@@ -37,6 +37,9 @@ async function isStoredContainer(
   if ([object['@type']].flat().includes('ldp:Container')) return true;
   return !!(await store.get(object['@id']))?.isContainer?.();
 }
+
+/** Widgets which take the items of a list as their value */
+const LIST_WIDGET = /^solid-(.*-)?(multiple|multipleselect|checkboxes)(-|$)/;
 export const SolidForm = {
   name: 'solid-form',
   use: [WidgetMixin, StoreMixin, NextMixin, ValidationMixin],
@@ -81,6 +84,93 @@ export const SolidForm = {
   },
   get defaultSetWidget(): string {
     return 'solid-set-default';
+  },
+  async fetchData(value: string): Promise<void> {
+    const loading = {};
+    this.loading = loading;
+    try {
+      await StoreMixin.fetchData.call(this, value);
+      await this.rendering; // the widgets must have the values of the resource
+    } finally {
+      if (this.loading === loading) this.loading = null;
+    }
+  },
+  updateDOM(): Promise<void> {
+    this.rendering = StoreMixin.updateDOM.call(this);
+    return this.rendering;
+  },
+  /**
+   * Items of the list stored at `path`, or null if it is a container. They are
+   * not displayable if a widget cannot show them all.
+   */
+  async getStoredList(resource: any, path: string) {
+    const parentPath = path.split('.');
+    const predicate = parentPath.pop() as string;
+    const parent =
+      parentPath.length > 0 ? await resource[parentPath.join('.')] : resource;
+    const stored: any = await parent?.getList?.(predicate);
+    if (stored === undefined || stored === '') return null;
+
+    let displayable = true;
+    if (!Array.isArray(stored) && stored?.['@id']) {
+      // a single reference is either a container or a list of one item
+      if (await isStoredContainer(stored)) return null;
+      const target = await this.store.getData(stored['@id'], this.context);
+      if (target?.isContainer?.()) return null;
+      displayable = !!target;
+    }
+    const items = [stored].flat();
+    displayable &&= items.every(
+      item => typeof item !== 'object' || !!item?.['@id'],
+    );
+    return { items, displayable };
+  },
+  async getValue(field: string, resource: any) {
+    const name = this.getEscapedField(field);
+    const widget = this.multiple(name) || this.getWidget(name);
+    if (
+      resource &&
+      !resource.isContainer?.() &&
+      LIST_WIDGET.test(widget.tagName) &&
+      !this.getAction(name) &&
+      !this.element.hasAttribute(`value-${field}`)
+    ) {
+      const list = await this.getStoredList(resource, field);
+      // always a JSON array: a list of one item is compacted to this item
+      if (list?.displayable && list.items.length > 0)
+        return JSON.stringify(list.items);
+    }
+    return WidgetMixin.getValue.call(this, field, resource);
+  },
+  /** Check the plain lists of an edition form against the stored ones */
+  async completeLists(values: Record<string, any>): Promise<void> {
+    for (const widget of this.widgets) {
+      const name: string = (widget.component || widget).name;
+      if (name == null) continue;
+      const path = name.split('.');
+      const key = path.pop() as string;
+      const parent = path.reduce((object, part) => object?.[part], values);
+      const value = parent?.[key];
+      if (!Array.isArray(value)) continue;
+      const list = await this.getStoredList(this.resource, name);
+      if (!list || list.items.length === 0) continue;
+
+      if (value.length > 0) {
+        // widgets give strings back: keep the type of the unchanged items
+        parent[key] = value.map(
+          item =>
+            list.items.find(
+              stored => typeof stored !== 'object' && String(stored) === item,
+            ) ?? item,
+        );
+      } else if (
+        !list.displayable ||
+        widget.component?.displayedList !== JSON.stringify(list.items)
+      ) {
+        // the user cannot have removed items which were not displayed
+        parent[key] = list.items;
+      }
+    }
   },
   get value(): object {
     const values = {};
@@ -130,19 +220,8 @@ export const SolidForm = {
           !value[predicate]['@id']
         )
           value[predicate]['@id'] = object['@id'];
-
-        //FIXME: Edge case of array support, ugly management
-        // a stored list of one item is compacted to this item
-        if (
-          isList &&
-          !isContainer &&
-          value[predicate].length === 0 &&
-          object !== ''
-        ) {
-          const stored = [object].flat();
-          if (stored.length > 0) value[predicate] = stored;
-        }
       }
+      await this.completeLists(value);
     }
     return transformArrayToContainer(value);
   },
@@ -176,6 +255,8 @@ export const SolidForm = {
     );
   },
   async save() {
+    // the values of the form, and the request to send, are not known yet
+    if (this.loading) return;
     this.toggleLoaderHidden(false);
     this.hideError();
     const resource = await this.getFormValue();
@@ -210,6 +291,7 @@ export const SolidForm = {
     return saved;
   },
   async submitForm(): Promise<void> {
+    if (this.loading) return; // do not reset the form nor leave it
     let id: string;
     const submitted = JSON.stringify(this.value);
     try {

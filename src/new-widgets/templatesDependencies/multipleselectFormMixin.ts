@@ -51,6 +51,7 @@ const MultipleselectFormMixin = {
         const values = JSON.parse(value);
         if (values && Array.isArray(values)) {
           this.setValue(values);
+          this.displayedList = value;
         } else {
           this.setValue([value]);
         }
@@ -59,6 +60,10 @@ const MultipleselectFormMixin = {
         // The @id of a container must never be one of them
         this.dataSrc = value;
       }
+    } else if (!value && this.displayedList) {
+      // a plain list which was displayed became empty
+      this.setValue([]);
+      this.displayedList = value;
     }
 
     const nextProcessor = listValueTransformations.shift();
@@ -81,7 +86,9 @@ const MultipleselectFormMixin = {
   },
   setValue(values: Resource[]) {
     // set the values to the dropdown
-    this.listAttributes.values = JSON.stringify(values.map(r => r['@id']));
+    this.listAttributes.values = JSON.stringify(
+      values.map((r: any) => r?.['@id'] ?? r),
+    );
   },
   empty() {
     this.listAttributes.values = [];
