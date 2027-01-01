@@ -84,6 +84,65 @@ The indexes of this example are the ones of `examples/data/ai/cypress`, which
 `node server.js` serves on `http://0.0.0.0:3000`. An `extract` that calls a
 model returns a promise, which the module awaits.
 
+## Reading a prompt with a model
+
+`createModelExtract({ model, tokenizer, labels })` returns an `extract` that
+reads the fields of a prompt with an entity recognition model, in the browser.
+The three options are required: the module holds neither address nor model.
+
+| option | role |
+| --- | --- |
+| `model` | address of the `.onnx` file of the model |
+| `tokenizer` | address of the directory of its tokenizer, which holds `tokenizer.json` |
+| `labels` | labels of the model in the order of its output, e.g. `['O', 'B-title', 'I-title', 'B-country', 'I-country']` |
+
+```js
+import { createModelExtract, createPromptSearch } from '@startinblox/core/prompt-search';
+import { sibStore } from '@startinblox/core/store';
+
+const search = createPromptSearch({
+  store: sibStore,
+  extract: createModelExtract({
+    model: 'https://cdn.example.org/models/ner_model_quantized.onnx',
+    tokenizer: 'https://cdn.example.org/models/ner_tokenizer/',
+    labels: ['O', 'B-title', 'I-title', 'B-country', 'I-country'],
+  }),
+  fields: {
+    title: {
+      index: 'http://0.0.0.0:3000/examples/data/ai/cypress/3DObjects-index.jsonld',
+      rdfType: 'tc:3DObject',
+      property: 'tc:title',
+    },
+    country: {
+      index: 'http://0.0.0.0:3000/examples/data/ai/cypress/3DObjects-index.jsonld',
+      rdfType: 'tc:3DObject',
+      property: 'tc:country',
+      exact: true,
+    },
+  },
+});
+```
+
+The model runs with `@huggingface/transformers`, which is an optional peer
+dependency: an application that never reads a prompt with a model neither
+downloads nor installs it, since it is imported on the first prompt only. An
+application that does install it — `npm install @huggingface/transformers` — or
+maps it in an import map, as `examples/ai/prompt-search-model.html` does, gets
+the model and its tokenizer downloaded once, even when two searches start at the
+same time; a load that failed can be tried again. Without the library, the
+first prompt fails with an error that says what to install.
+
+Both label forms are read. The tokens a value is made of are joined with a
+space, and the pieces of a word — the ones that start with `##` — without one,
+so `B-title` on `euro`, `I-title` on `##pe` and `##an` gives `european`. A
+label found twice keeps its first value, and the labels of a token that are
+neither `B-` nor `I-`, `O` for instance, end the value they follow. The number
+of labels must be the one of the model: a prompt read with another list fails
+instead of reading values that do not exist.
+
+`cypress/e2e/unit/prompt-search-model.cy.ts` runs these rules against a fake
+library, without downloading anything.
+
 ## What a search returns
 
 ```typescript

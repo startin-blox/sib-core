@@ -145,5 +145,13 @@
     "showdown": "^2.1.0",
     "stream-browserify": "^3.0.0",
     "tinymce": "^6.0.2"
+  },
+  "peerDependencies": {
+    "@huggingface/transformers": "^4.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@huggingface/transformers": {
+      "optional": true
+    }
   }
 }

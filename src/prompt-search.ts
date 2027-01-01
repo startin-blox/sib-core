@@ -38,6 +38,12 @@ export interface PromptSearch {
   search(prompt: string): Promise<PromptSearchResult>;
 }
 
+export interface ModelExtractOptions {
+  model: string;
+  tokenizer: string;
+  labels: string[];
+}
+
 interface Searchable {
   field: string;
   value: string;
@@ -309,5 +315,256 @@ export function createPromptSearch({
         );
       }
     },
+  };
+}
+
+interface TransformersTokenizer {
+  (prompt: string): { input_ids: { data: ArrayLike<bigint | number> } };
+  decode(ids: number[]): string;
+}
+
+type TransformersModel = (inputs: unknown) => Promise<{
+  logits: { dims: number[]; data: ArrayLike<number> };
+}>;
+
+interface TransformersLoading {
+  env: { remoteHost: string; remotePathTemplate: string };
+}
+
+interface TransformersLibrary {
+  AutoTokenizer: {
+    from_pretrained(
+      id: string,
+      options: TransformersLoading,
+    ): Promise<TransformersTokenizer>;
+  };
+  AutoModel: {
+    from_pretrained(
+      id: string,
+      options: TransformersLoading & {
+        config: { model_type: string };
+        model_file_name: string;
+        subfolder: string;
+        dtype: string;
+        device: string;
+      },
+    ): Promise<TransformersModel>;
+  };
+}
+
+interface Address {
+  key: string;
+  host: string;
+  directory: string;
+  name: string;
+}
+
+interface LoadedModel {
+  tokenizer: TransformersTokenizer;
+  model: TransformersModel;
+}
+
+const TRANSFORMERS = '@huggingface/transformers';
+const REPOSITORY = 'prompt-search-model';
+const PIECE = '##';
+const ONNX = '.onnx';
+
+const downloaded = new Map<string, Promise<LoadedModel>>();
+
+const addressOf = (value: string, role: string): Address => {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`The ${role} address is required`);
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`The ${role} address is not an address: ${value}`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`The ${role} address is not an http address: ${value}`);
+  }
+  const segments = url.pathname
+    .split('/')
+    .filter(segment => segment.length > 0);
+  const name = segments.pop() ?? '';
+  if (name.length === 0) {
+    throw new Error(`The ${role} address has no ${role}: ${value}`);
+  }
+  return {
+    key: `${url.origin}/${segments.join('/')}/${name}`,
+    host: `${url.origin}/`,
+    directory: segments.join('/'),
+    name,
+  };
+};
+
+const labelsOf = (labels: string[]): string[] => {
+  const read = Array.isArray(labels) ? labels : [];
+  if (
+    read.length === 0 ||
+    read.some(label => typeof label !== 'string' || label.trim().length === 0)
+  ) {
+    throw new Error(
+      'The labels are required: give one label for each value the model gives',
+    );
+  }
+  return [...read];
+};
+
+const download = async (
+  model: Address,
+  tokenizer: Address,
+): Promise<LoadedModel> => {
+  let library: TransformersLibrary;
+  try {
+    library = (await import(
+      '@huggingface/transformers'
+    )) as unknown as TransformersLibrary;
+  } catch (error) {
+    throw new Error(
+      `Reading a prompt with a model needs ${TRANSFORMERS}, which was not found: install it with "npm install ${TRANSFORMERS}", or map ${TRANSFORMERS} in an import map`,
+      { cause: error },
+    );
+  }
+  const [tokenizerInstance, modelInstance] = await Promise.all([
+    library.AutoTokenizer.from_pretrained(REPOSITORY, {
+      env: {
+        remoteHost: tokenizer.host,
+        remotePathTemplate: [tokenizer.directory, tokenizer.name]
+          .filter(part => part.length > 0)
+          .join('/'),
+      },
+    }),
+    library.AutoModel.from_pretrained(REPOSITORY, {
+      config: { model_type: 'custom' },
+      model_file_name: model.name.slice(0, -ONNX.length),
+      subfolder: '',
+      dtype: 'fp32',
+      device: 'wasm',
+      env: {
+        remoteHost: model.host,
+        remotePathTemplate: model.directory,
+      },
+    }),
+  ]);
+  return { tokenizer: tokenizerInstance, model: modelInstance };
+};
+
+const load = (model: Address, tokenizer: Address): Promise<LoadedModel> => {
+  const key = `${model.key}\n${tokenizer.key}`;
+  const pending = downloaded.get(key);
+  if (pending) return pending;
+  const loading = download(model, tokenizer).catch(error => {
+    downloaded.delete(key);
+    throw error;
+  });
+  downloaded.set(key, loading);
+  return loading;
+};
+
+const bestLabel = (
+  data: ArrayLike<number>,
+  position: number,
+  count: number,
+): number => {
+  let best = 0;
+  for (let label = 1; label < count; label++) {
+    if (data[position * count + label] > data[position * count + best]) {
+      best = label;
+    }
+  }
+  return best;
+};
+
+const predict = (
+  logits: { dims: number[]; data: ArrayLike<number> },
+  labels: string[],
+): string[] => {
+  const { dims, data } = logits;
+  if (!Array.isArray(dims) || dims.length !== 3) {
+    throw new Error('The model gave no label for the tokens of the prompt');
+  }
+  if (dims[2] !== labels.length) {
+    throw new Error(
+      `The model gives ${dims[2]} labels, and ${labels.length} were given`,
+    );
+  }
+  const found: string[] = [];
+  for (let position = 0; position < dims[1]; position++) {
+    found.push(labels[bestLabel(data, position, dims[2])]);
+  }
+  return found;
+};
+
+const fieldOf = (label: string): string => {
+  const separator = label.indexOf('-');
+  if (separator < 1) return '';
+  const prefix = label.slice(0, separator);
+  const field = label.slice(separator + 1);
+  return (prefix === 'B' || prefix === 'I') && field.length > 0 ? field : '';
+};
+
+const readFields = (tokens: string[], labels: string[]): ExtractedFields => {
+  const fields: ExtractedFields = {};
+  let open: { field: string; words: string[]; word: string } | undefined;
+  const close = () => {
+    if (!open) return;
+    const words =
+      open.word.length > 0 ? [...open.words, open.word] : open.words;
+    const value = words.join(' ');
+    if (value.length > 0 && !Object.hasOwn(fields, open.field)) {
+      fields[open.field] = value;
+    }
+    open = undefined;
+  };
+  for (
+    let position = 0;
+    position < Math.min(tokens.length, labels.length);
+    position++
+  ) {
+    const token = tokens[position].trim();
+    if (token.length === 0) continue;
+    const field = fieldOf(labels[position]);
+    if (field.length === 0) {
+      close();
+      continue;
+    }
+    if (!open || open.field !== field || labels[position].startsWith('B-')) {
+      close();
+      open = { field, words: [], word: '' };
+    }
+    if (token.startsWith(PIECE)) {
+      open.word += token.slice(PIECE.length);
+    } else if (open.word.length > 0) {
+      open.words.push(open.word);
+      open.word = token;
+    } else {
+      open.word = token;
+    }
+  }
+  close();
+  return fields;
+};
+
+export function createModelExtract({
+  model,
+  tokenizer,
+  labels,
+}: ModelExtractOptions): ExtractFields {
+  const modelAddress = addressOf(model, 'model');
+  if (!modelAddress.name.endsWith(ONNX)) {
+    throw new Error(`The model address is not an ${ONNX} file: ${model}`);
+  }
+  const tokenizerAddress = addressOf(tokenizer, 'tokenizer');
+  const names = labelsOf(labels);
+  return async (prompt: string): Promise<ExtractedFields> => {
+    const loaded = await load(modelAddress, tokenizerAddress);
+    const encoded = loaded.tokenizer(prompt);
+    const tokens = Array.from(encoded.input_ids.data, id =>
+      loaded.tokenizer.decode([Number(id)]),
+    );
+    const { logits } = await loaded.model(encoded);
+    return readFields(tokens, predict(logits, names));
   };
 }

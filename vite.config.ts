@@ -34,6 +34,7 @@ export default defineConfig({
     },
     rollupOptions: {
       preserveEntrySignatures: 'strict',
+      external: ['@huggingface/transformers'],
       input: [
         './src/index.ts',
         './src/store.ts',
