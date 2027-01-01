@@ -423,7 +423,9 @@ export class CustomGetter {
   /**
    * Return value depending of the current language
    * @param value
-   * @returns
+   * @returns the value of a literal. For texts in several languages: the ones
+   * of the language of the store, else the English ones, else the ones of the
+   * first language. A list if there are several of them.
    */
   getLiteralValue(value: any): string | string[] | null {
     if (typeof value !== 'object' || value === null) return value;
@@ -432,18 +434,73 @@ export class CustomGetter {
     if ('@value' in value) return value['@value']; // 1 language
     if (!Array.isArray(value)) return value;
     if (value.length === 0) return null;
-    if (!Array.isArray(value[0])) return value;
+    const shown = this.#shownTexts(value);
+    // Resources, plain texts and mixed lists are kept as they are
+    if (!shown) return value;
+    const texts: string[] = shown.map(v => v['@value']);
+    return texts.length === 1 ? texts[0] : texts;
+  }
 
-    // multiple languages
-    const ln = this.#store._getLanguage();
-    let translatedValue = value.find(
-      v => v['@language'] && v['@language'] === ln,
-    ); // find current language
-    if (!translatedValue)
-      translatedValue = value.find(
-        v => v['@language'] && v['@language'] === 'en',
-      ); // default to en
-    return translatedValue?.['@value'] ?? null; // return value when no translated value is found
+  /**
+   * Items of a list of texts in several languages which are shown to the user
+   * @param list - the stored list
+   * @returns undefined if it is another kind of list
+   */
+  #shownTexts(list: any): any[] | undefined {
+    const isText = (v: any) =>
+      typeof v?.['@value'] === 'string' && typeof v['@language'] === 'string';
+    if (!Array.isArray(list) || list.length === 0 || !list.every(isText))
+      return undefined;
+
+    // Language tags are case insensitive
+    const tags: string[] = list.map(v => v['@language'].toLowerCase());
+    const primary = (tag: string) => tag.split('-')[0];
+    // Tag of the list for a language: itself, else without region, else with one
+    const findTag = (language: string) => {
+      const ln = language.toLowerCase();
+      return (
+        tags.find(tag => tag === ln) ??
+        tags.find(tag => tag === primary(ln)) ??
+        tags.find(tag => primary(tag) === primary(ln))
+      );
+    };
+    const chosen =
+      findTag(this.#store._getLanguage()) ?? findTag('en') ?? tags[0];
+    return list.filter((_, i) => tags[i] === chosen);
+  }
+
+  /**
+   * Value to save for a property the user edited. Only the translation which
+   * was shown is replaced: the other languages of the stored text are kept.
+   * @param predicate - the property
+   * @param value - the text typed by the user, or a list of texts
+   * @returns the value itself if the property has no translations
+   */
+  async keepTranslations(predicate: string, value: any): Promise<any> {
+    const stored: any[] = await this.getList(predicate);
+    const shown = this.#shownTexts(stored);
+    const texts = [value].flat();
+    if (!shown || texts.some(text => typeof text === 'object' && text !== null))
+      return value;
+
+    const edited = texts
+      .filter(text => text !== '' && text !== null && text !== undefined)
+      .map(
+        text =>
+          // A form gives `2` for the text `2.0`: keep the one which is stored
+          shown.find(
+            ({ '@value': v }) =>
+              v === String(text) ||
+              (typeof text === 'number' && v !== '' && Number(v) === text),
+          ) ?? {
+            '@language': shown[0]['@language'],
+            '@value': String(text),
+          },
+      );
+    return stored.flatMap(item => {
+      if (item === shown[0]) return edited;
+      return shown.includes(item) ? [] : [item];
+    });
   }
 
   /**

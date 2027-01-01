@@ -291,13 +291,19 @@ export class BaseWidget extends HTMLElement {
       }
     }
   }
-  save(editableField: HTMLElement, editButton: HTMLButtonElement): void {
+  async save(
+    editableField: HTMLElement,
+    editButton: HTMLButtonElement,
+  ): Promise<void> {
     editableField.setAttribute('contenteditable', 'false');
     editButton.removeAttribute('disabled');
 
     if (!this.name) return;
     const resource = {};
-    resource[this.name] = editableField.innerText;
+    const text = editableField.innerText;
+    const stored: any = this.resourceId && (await store.get(this.resourceId));
+    resource[this.name] =
+      (await stored?.keepTranslations?.(this.name, text)) ?? text;
     resource['@context'] = this.context;
 
     if (this.resourceId && resource) store.patch(resource, this.resourceId);

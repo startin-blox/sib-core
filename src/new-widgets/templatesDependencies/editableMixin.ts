@@ -54,7 +54,7 @@ const EditableMixin = {
       this.save(editableField, editButton),
     );
   },
-  save(editableField: HTMLElement, editButton: HTMLElement) {
+  async save(editableField: HTMLElement, editButton: HTMLElement) {
     editableField.toggleAttribute('contenteditable', false);
     editButton.removeAttribute('disabled');
 
@@ -63,7 +63,10 @@ const EditableMixin = {
       return;
     }
     const resource = {};
-    resource[this.name] = editableField.innerText;
+    const text = editableField.innerText;
+    const stored: any = await store.get(this.valueId);
+    resource[this.name] =
+      (await stored?.keepTranslations?.(this.name, text)) ?? text;
     resource['@context'] = this.context;
 
     store.patch(resource, this.valueId);
