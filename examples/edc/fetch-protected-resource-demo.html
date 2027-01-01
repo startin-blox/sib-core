@@ -523,10 +523,17 @@ try {
 
         // Display result
         const resultContainer = document.getElementById('resultContainer');
-        resultContainer.innerHTML = `
-          <h3 style="margin-top: 0; color: #2ecc71;">✅ Resource Data Retrieved</h3>
-          <pre>${JSON.stringify(data, null, 2)}</pre>
-        `;
+        resultContainer.textContent = '';
+
+        const successTitle = document.createElement('h3');
+        successTitle.style.marginTop = '0';
+        successTitle.style.color = '#2ecc71';
+        successTitle.textContent = '✅ Resource Data Retrieved';
+
+        const successBody = document.createElement('pre');
+        successBody.textContent = JSON.stringify(data, null, 2);
+
+        resultContainer.append(successTitle, successBody);
 
         // Switch to result tab
         showTab('result');
@@ -538,11 +545,22 @@ try {
 
         // Display error
         const resultContainer = document.getElementById('resultContainer');
-        resultContainer.innerHTML = `
-          <h3 style="margin-top: 0; color: #e74c3c;">❌ Error</h3>
-          <p><strong>Message:</strong> ${error.message}</p>
-          <pre>${error.stack || 'No stack trace available'}</pre>
-        `;
+        resultContainer.textContent = '';
+
+        const errorTitle = document.createElement('h3');
+        errorTitle.style.marginTop = '0';
+        errorTitle.style.color = '#e74c3c';
+        errorTitle.textContent = '❌ Error';
+
+        const errorMessage = document.createElement('p');
+        const errorMessageLabel = document.createElement('strong');
+        errorMessageLabel.textContent = 'Message:';
+        errorMessage.append(errorMessageLabel, ` ${error.message}`);
+
+        const errorStack = document.createElement('pre');
+        errorStack.textContent = error.stack || 'No stack trace available';
+
+        resultContainer.append(errorTitle, errorMessage, errorStack);
 
         // Switch to result tab
         showTab('result');

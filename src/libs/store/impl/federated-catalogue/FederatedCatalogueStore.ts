@@ -28,6 +28,26 @@ interface FetchedItem {
   metadata: CacheItemMetadata;
 }
 
+function parseAddress(address: string): URL | null {
+  try {
+    return new URL(address);
+  } catch {
+    return null;
+  }
+}
+
+function createSessionId(): string {
+  const webCrypto = globalThis.crypto;
+  if (typeof webCrypto?.randomUUID === 'function') {
+    return `session-${Date.now()}-${webCrypto.randomUUID()}`;
+  }
+  const bytes = webCrypto.getRandomValues(new Uint8Array(16));
+  const random = Array.from(bytes, byte =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  return `session-${Date.now()}-${random}`;
+}
+
 /**
  * `true` when `candidate` describes a version at least as recent as
  * `reference`. Equal versions keep the item listed last.
@@ -377,7 +397,7 @@ export class FederatedCatalogueStore implements IStore<any> {
       let sessionId = platform.sessionStorage.getItem(SESSION_KEY);
       if (!sessionId) {
         // New session - generate unique ID and clear cache
-        sessionId = `session-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        sessionId = createSessionId();
         platform.sessionStorage.setItem(SESSION_KEY, sessionId);
 
         // Clear localStorage cache on fresh page load (new session)
@@ -1242,9 +1262,10 @@ export class FederatedCatalogueStore implements IStore<any> {
       );
     }
 
-    if (service_url.includes('demo.isan.org'))
-      // Then cut the string at demo.isan.org
-      service_url = new URL(service_url).origin;
+    const parsedServiceUrl = parseAddress(service_url);
+    if (parsedServiceUrl?.hostname === 'demo.isan.org') {
+      service_url = parsedServiceUrl.origin;
+    }
 
     // 10) Map provider:
     //     - If we used "dcat:service", pick gax-core:operatedBy

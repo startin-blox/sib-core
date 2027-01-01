@@ -310,6 +310,92 @@ describe('FederatedCatalogueStore', () => {
       });
     });
   });
+
+  describe('service url', () => {
+    const mapEndpointURL = (endpointURL: string) => {
+      const newStore = new FederatedCatalogueStore(mockConfig);
+      const source = {
+        verifiableCredential: {
+          issuanceDate: '2024-01-01T00:00:00Z',
+          expirationDate: '2024-12-31T23:59:59Z',
+          credentialSubject: {
+            '@id': 'urn:uuid:service-1',
+            'dcat:service': {
+              'dcterms:title': 'Service A',
+              'rdfs:comment': 'A test service',
+              'dcat:keyword': [],
+              'dcat:endpointURL': endpointURL,
+            },
+          },
+        },
+      };
+      const destination = (newStore as any).mapSourceToDestination(source, {
+        temsServiceBase: mockConfig.temsServiceBase as string,
+        temsCategoryBase: mockConfig.temsCategoryBase as string,
+        temsImageBase: mockConfig.temsImageBase as string,
+        temsProviderBase: mockConfig.temsProviderBase as string,
+      });
+      newStore.disconnectedCallback();
+      return destination;
+    };
+
+    it('keeps only the origin of the expected host', () => {
+      expect(mapEndpointURL('https://demo.isan.org/api/v1/service').url).to.eq(
+        'https://demo.isan.org',
+      );
+    });
+
+    it('keeps an address whose host only contains the expected name', () => {
+      const addresses = [
+        'https://demo.isan.org.example.com/api/v1/service',
+        'https://example.com/demo.isan.org/api/v1/service',
+        'https://demo.isan.org@example.com/api/v1/service',
+      ];
+      for (const address of addresses) {
+        expect(mapEndpointURL(address).url, address).to.eq(address);
+      }
+    });
+
+    it('maps an address that cannot be parsed', () => {
+      expect(mapEndpointURL('demo.isan.org/api/v1/service').url).to.eq(
+        'demo.isan.org/api/v1/service',
+      );
+    });
+  });
+
+  describe('session id', () => {
+    const cachingConfig: StoreConfig = {
+      ...mockConfig,
+      enableLocalStorageMetadata: true,
+    };
+
+    beforeEach(() => sessionStorage.clear());
+    afterEach(() => sessionStorage.clear());
+
+    it('creates it with the Web Crypto API, not with Math.random', () => {
+      const mathRandom = cy.spy(Math, 'random');
+      const webCrypto = globalThis.crypto;
+      const randomUUID =
+        typeof webCrypto.randomUUID === 'function'
+          ? cy.spy(webCrypto, 'randomUUID')
+          : undefined;
+      const getRandomValues = cy.spy(webCrypto, 'getRandomValues');
+
+      const newStore = new FederatedCatalogueStore(cachingConfig);
+      newStore.disconnectedCallback();
+
+      const sessionId = sessionStorage.getItem('fc-session-id');
+      expect(sessionId, 'a session id is stored').to.be.a('string');
+      expect(sessionId).to.match(
+        /^session-\d+-(?:[0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/,
+      );
+      expect(mathRandom, 'Math.random is not used').to.not.have.been.called;
+      expect(
+        Boolean(randomUUID?.called) || getRandomValues.called,
+        'the Web Crypto API is used',
+      ).to.be.true;
+    });
+  });
 });
 
 describe('FederatedCatalogueStoreAdapter', () => {

@@ -2,6 +2,7 @@ import {
   AsyncIterableBuilder,
   evalTemplateString,
   findClosingBracketMatchIndex,
+  fuzzyCompare,
   parseFieldsString,
   setDeepProperty,
   stringToDom,
@@ -55,6 +56,11 @@ describe('stringToDom', () => {
  * setDeepProperty
  */
 describe('setDeepProperty', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'polluted');
+    Reflect.deleteProperty(Object, 'polluted');
+  });
+
   it('set properties', () => {
     const object = {
       name: 'test',
@@ -85,6 +91,84 @@ describe('setDeepProperty', () => {
       code: 'new code',
       name: 'new country',
     });
+  });
+
+  it('changes nothing outside the object for a path with `__proto__`', () => {
+    const object = { name: 'test' };
+
+    setDeepProperty(object, ['__proto__', 'polluted'], 'yes');
+
+    expect(Object.prototype).to.not.have.property('polluted');
+    expect({}).to.not.have.property('polluted');
+    expect(object).to.deep.eq({ name: 'test' });
+  });
+
+  it('changes nothing outside the object for a path with `constructor`', () => {
+    const object = { name: 'test' };
+
+    setDeepProperty(object, ['constructor', 'polluted'], 'yes');
+
+    expect(Object).to.not.have.property('polluted');
+    expect(object).to.deep.eq({ name: 'test' });
+  });
+
+  it('changes nothing outside the object for a path with `prototype`', () => {
+    const object = { name: 'test' };
+
+    setDeepProperty(object, ['constructor', 'prototype', 'polluted'], 'yes');
+
+    expect(Object.prototype).to.not.have.property('polluted');
+    expect({}).to.not.have.property('polluted');
+    expect(object).to.deep.eq({ name: 'test' });
+  });
+
+  it('changes nothing when a dangerous name is deep in the path', () => {
+    const object = { name: 'test' };
+
+    setDeepProperty(object, ['infos', '__proto__', 'polluted'], 'yes');
+
+    expect(Object.prototype).to.not.have.property('polluted');
+    expect(object).to.deep.eq({ name: 'test' });
+  });
+});
+
+/**
+ * fuzzyCompare
+ */
+describe('fuzzyCompare', () => {
+  // `-` was not one before. The others, `@` and `_` among them, always were.
+  const separators = [...' ,.!?;:<=>@[\\]_"-'];
+
+  it('separates the words on the characters that separate them', () => {
+    for (const separator of separators) {
+      expect(
+        fuzzyCompare(`alpha${separator}beta`, 'alpha beta'),
+        `separator "${separator}"`,
+      ).to.be.true;
+    }
+  });
+
+  it('finds the words of an address and of a file name', () => {
+    expect(fuzzyCompare('ada@example.org', 'ada example')).to.be.true;
+    expect(fuzzyCompare('annual_report.pdf', 'annual report')).to.be.true;
+    expect(fuzzyCompare('Jean-Pierre', 'jean pierre')).to.be.true;
+  });
+
+  it('does not separate the words on a letter, a digit or an apostrophe', () => {
+    for (const character of ['x', '1', "'"]) {
+      expect(
+        fuzzyCompare(`alpha${character}beta`, 'alpha beta'),
+        `character "${character}"`,
+      ).to.be.false;
+    }
+  });
+
+  it('keeps the results of the usual searches', () => {
+    expect(fuzzyCompare('Château de Versailles', 'chateau')).to.be.true;
+    expect(fuzzyCompare('Hello, World!', 'hello world')).to.be.true;
+    expect(fuzzyCompare("Cœur d'artichaut", 'coeur')).to.be.true;
+    expect(fuzzyCompare('"quoted"', 'quoted')).to.be.true;
+    expect(fuzzyCompare('Some text', 'another search')).to.be.false;
   });
 });
 

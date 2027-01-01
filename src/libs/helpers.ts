@@ -131,11 +131,14 @@ function domIsReady(): Promise<void> {
   });
 }
 
+const UNSAFE_PROPERTY_NAMES = ['__proto__', 'constructor', 'prototype'];
+
 function setDeepProperty(
   obj: { [index: string]: any },
   path: string[],
   value: any,
 ) {
+  if (path.some(step => UNSAFE_PROPERTY_NAMES.includes(step))) return;
   const name = path.shift();
   if (name) {
     if (!(name in obj)) obj[name] = {};
@@ -199,7 +202,7 @@ function compareTransform(str: string) {
     .toLowerCase()
     .replaceAll('œ', 'oe')
     .replaceAll('æ', 'ae')
-    .replaceAll(/[ ,.!?;:-`"]+/g, ' ')
+    .replaceAll(/[ ,.!?;:<=>@[\\\]_"-]+/g, ' ')
     .trim();
 }
 

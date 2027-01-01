@@ -328,9 +328,88 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
             else if (type === 'warning') color = '#ffc107';
             else if (type === 'success') color = '#28a745';
             
-            logEntry.innerHTML = `<span style="color: #6c757d;">[${timestamp}]</span> <span style="color: ${color};">${message}</span>`;
+            const timestampElement = document.createElement('span');
+            timestampElement.style.color = '#6c757d';
+            timestampElement.textContent = `[${timestamp}]`;
+
+            const messageElement = document.createElement('span');
+            messageElement.style.color = color;
+            messageElement.textContent = message;
+
+            logEntry.append(timestampElement, ' ', messageElement);
             logElement.appendChild(logEntry);
             logElement.scrollTop = logElement.scrollHeight;
+        }
+
+        function labelledElement(className, label, value) {
+            const element = document.createElement('div');
+            element.className = className;
+            const labelElement = document.createElement('strong');
+            labelElement.textContent = label;
+            element.append(labelElement, ` ${value}`);
+            return element;
+        }
+
+        function labelledLine(label, value) {
+            const labelElement = document.createElement('strong');
+            labelElement.textContent = label;
+            const fragment = document.createDocumentFragment();
+            fragment.append(labelElement, ` ${value}`);
+            return fragment;
+        }
+
+        function jsonBlock(label, value) {
+            const block = document.createElement('div');
+            block.style.marginTop = '10px';
+            const labelElement = document.createElement('strong');
+            labelElement.textContent = label;
+            const pre = document.createElement('pre');
+            pre.style.background = '#f8f9fa';
+            pre.style.padding = '8px';
+            pre.style.borderRadius = '4px';
+            pre.style.margin = '5px 0';
+            pre.style.fontSize = '0.85em';
+            pre.textContent = JSON.stringify(value, null, 2);
+            block.append(labelElement, pre);
+            return block;
+        }
+
+        function actionButton(label, onClick) {
+            const button = document.createElement('button');
+            button.className = 'btn';
+            button.style.marginTop = '5px';
+            button.style.fontSize = '12px';
+            button.style.padding = '5px 10px';
+            button.textContent = label;
+            button.addEventListener('click', onClick);
+            return button;
+        }
+
+        function showMessage(elementId, text, color) {
+            const element = document.getElementById(elementId);
+            const paragraph = document.createElement('p');
+            paragraph.style.color = color;
+            paragraph.textContent = text;
+            element.replaceChildren(paragraph);
+        }
+
+        function showResource(title, background, label, description, value) {
+            const element = document.getElementById('resourceResult');
+
+            const heading = document.createElement('h4');
+            heading.textContent = title;
+
+            const notice = document.createElement('div');
+            notice.style.background = background;
+            notice.style.padding = '10px';
+            notice.style.borderRadius = '4px';
+            notice.style.marginBottom = '10px';
+            notice.append(labelledLine(label, description));
+
+            const body = document.createElement('pre');
+            body.textContent = JSON.stringify(value, null, 2);
+
+            element.replaceChildren(heading, notice, body);
         }
 
         function updateStatus(status, type) {
@@ -535,14 +614,16 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                     displayAssets(assets);
                 } else {
                     log('No assets data received', 'warning');
-                    document.getElementById('assetsDisplay').innerHTML = 
-                        '<p style="color: #856404;">No assets data received. Check connector configuration and API key.</p>';
+                    showMessage(
+                        'assetsDisplay',
+                        'No assets data received. Check connector configuration and API key.',
+                        '#856404'
+                    );
                 }
                 
             } catch (error) {
                 log(`Assets fetch failed: ${error.message}`, 'error');
-                document.getElementById('assetsDisplay').innerHTML = 
-                    `<p style="color: #721c24;">Error: ${error.message}</p>`;
+                showMessage('assetsDisplay', `Error: ${error.message}`, '#721c24');
             } finally {
                 const assetsBtn = document.getElementById('assetsBtn');
                 assetsBtn.disabled = false;
@@ -554,18 +635,23 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
             const displayElement = document.getElementById('assetsDisplay');
             
             if (!assets || assets.length === 0) {
-                displayElement.innerHTML = '<p>No assets found in the connector</p>';
+                const empty = document.createElement('p');
+                empty.textContent = 'No assets found in the connector';
+                displayElement.replaceChildren(empty);
                 return;
             }
             
             log(`Found ${assets.length} assets in connector`, 'info');
             
-            let html = `
-                <div style="margin-bottom: 15px;">
-                    <strong>Assets Found:</strong> ${assets.length}<br>
-                    <strong>Query:</strong> offset:0, limit:5, no filters
-                </div>
-            `;
+            const summary = document.createElement('div');
+            summary.style.marginBottom = '15px';
+            summary.append(
+                labelledLine('Assets Found:', assets.length),
+                document.createElement('br'),
+                labelledLine('Query:', 'offset:0, limit:5, no filters')
+            );
+            
+            displayElement.replaceChildren(summary);
             
             assets.forEach((asset, index) => {
                 const assetId = asset['@id'] || `asset-${index}`;
@@ -574,27 +660,24 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                 const properties = asset.properties || {};
                 const dataAddress = asset.dataAddress || {};
 
-                html += `
-                    <div class="dataset-item">
-                        <div class="asset-id"><strong>🆔 Asset ID:</strong> ${assetId}</div>
-                        <div class="asset-title"><strong>📋 Title:</strong> ${title}</div>
-                        <div class="asset-description"><strong>📝 Description:</strong> ${description}</div>
-                        <div style="margin-top: 10px;">
-                            <strong>🔧 Properties:</strong>
-                            <pre style="background: #f8f9fa; padding: 8px; border-radius: 4px; margin: 5px 0; font-size: 0.85em;">${JSON.stringify(properties, null, 2)}</pre>
-                        </div>
-                        ${Object.keys(dataAddress).length > 0 ? `
-                        <div style="margin-top: 10px;">
-                            <strong>🌐 Data Address:</strong>
-                            <pre style="background: #f8f9fa; padding: 8px; border-radius: 4px; margin: 5px 0; font-size: 0.85em;">${JSON.stringify(dataAddress, null, 2)}</pre>
-                        </div>
-                        ` : ''}
-                        <button class="btn" onclick="selectDataset('${assetId}')" style="margin-top: 5px; font-size: 12px; padding: 5px 10px;">Select Asset</button>
-                    </div>
-                `;
+                const item = document.createElement('div');
+                item.className = 'dataset-item';
+
+                item.append(
+                    labelledElement('asset-id', '🆔 Asset ID:', assetId),
+                    labelledElement('asset-title', '📋 Title:', title),
+                    labelledElement('asset-description', '📝 Description:', description),
+                    jsonBlock('🔧 Properties:', properties)
+                );
+
+                if (Object.keys(dataAddress).length > 0) {
+                    item.appendChild(jsonBlock('🌐 Data Address:', dataAddress));
+                }
+
+                item.appendChild(actionButton('Select Asset', () => window.selectDataset(assetId)));
+
+                displayElement.appendChild(item);
             });
-            
-            displayElement.innerHTML = html;
         }
 
         window.fetchCatalog = async function() {
@@ -617,14 +700,16 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                     displayCatalog(catalog);
                 } else {
                     log('No catalog data received', 'warning');
-                    document.getElementById('catalogDisplay').innerHTML = 
-                        '<p style="color: #856404;">No catalog data received. This may be due to network restrictions or connector configuration.</p>';
+                    showMessage(
+                        'catalogDisplay',
+                        'No catalog data received. This may be due to network restrictions or connector configuration.',
+                        '#856404'
+                    );
                 }
                 
             } catch (error) {
                 log(`Catalog fetch failed: ${error.message}`, 'error');
-                document.getElementById('catalogDisplay').innerHTML = 
-                    `<p style="color: #721c24;">Error: ${error.message}</p>`;
+                showMessage('catalogDisplay', `Error: ${error.message}`, '#721c24');
             } finally {
                 const catalogBtn = document.getElementById('catalogBtn');
                 catalogBtn.disabled = false;
@@ -636,34 +721,51 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
             const displayElement = document.getElementById('catalogDisplay');
             
             if (!catalog || !catalog['dcat:dataset']) {
-                displayElement.innerHTML = '<p>No datasets found in catalog</p>';
+                const empty = document.createElement('p');
+                empty.textContent = 'No datasets found in catalog';
+                displayElement.replaceChildren(empty);
                 return;
             }
             
             const datasets = catalog['dcat:dataset'];
             log(`Found ${datasets.length} datasets in catalog`, 'info');
             
-            let html = `
-                <div style="margin-bottom: 15px;">
-                    <strong>Catalog ID:</strong> ${catalog['@id'] || 'Unknown'}<br>
-                    <strong>Participant ID:</strong> ${catalog.participantId || 'Unknown'}<br>
-                    <strong>Datasets Found:</strong> ${datasets.length}
-                </div>
-            `;
+            const summary = document.createElement('div');
+            summary.style.marginBottom = '15px';
+            summary.append(
+                labelledLine('Catalog ID:', catalog['@id'] || 'Unknown'),
+                document.createElement('br'),
+                labelledLine('Participant ID:', catalog.participantId || 'Unknown'),
+                document.createElement('br'),
+                labelledLine('Datasets Found:', datasets.length)
+            );
+            
+            displayElement.replaceChildren(summary);
             
             datasets.forEach((dataset, index) => {
-                html += `
-                    <div class="dataset-item">
-                        <strong>Dataset ${index + 1}:</strong> ${dataset['@id']}<br>
-                        <strong>Title:</strong> ${dataset['dcterms:title'] || 'No title'}<br>
-                        <strong>Description:</strong> ${dataset['dcterms:description'] || 'No description'}<br>
-                        ${dataset['dcat:distribution'] ? `<strong>Distributions:</strong> ${dataset['dcat:distribution'].length}` : ''}
-                        <button class="btn" onclick="selectDataset('${dataset['@id']}')" style="margin-top: 5px; font-size: 12px; padding: 5px 10px;">Select</button>
-                    </div>
-                `;
+                const item = document.createElement('div');
+                item.className = 'dataset-item';
+
+                item.append(
+                    labelledLine(`Dataset ${index + 1}:`, dataset['@id']),
+                    document.createElement('br'),
+                    labelledLine('Title:', dataset['dcterms:title'] || 'No title'),
+                    document.createElement('br'),
+                    labelledLine('Description:', dataset['dcterms:description'] || 'No description'),
+                    document.createElement('br')
+                );
+
+                if (dataset['dcat:distribution']) {
+                    item.append(
+                        labelledLine('Distributions:', dataset['dcat:distribution'].length),
+                        ' '
+                    );
+                }
+
+                item.appendChild(actionButton('Select', () => window.selectDataset(dataset['@id'])));
+
+                displayElement.appendChild(item);
             });
-            
-            displayElement.innerHTML = html;
         }
 
         window.fetchPolicies = async function() {
@@ -698,14 +800,16 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                     displayPolicies(policies);
                 } else {
                     log('No policy definitions received', 'warning');
-                    document.getElementById('policiesDisplay').innerHTML = 
-                        '<p style="color: #856404;">No policy definitions received. Check connector configuration and API key.</p>';
+                    showMessage(
+                        'policiesDisplay',
+                        'No policy definitions received. Check connector configuration and API key.',
+                        '#856404'
+                    );
                 }
                 
             } catch (error) {
                 log(`Policy definitions fetch failed: ${error.message}`, 'error');
-                document.getElementById('policiesDisplay').innerHTML = 
-                    `<p style="color: #721c24;">Error: ${error.message}</p>`;
+                showMessage('policiesDisplay', `Error: ${error.message}`, '#721c24');
             } finally {
                 const policiesBtn = document.getElementById('policiesBtn');
                 policiesBtn.disabled = false;
@@ -717,18 +821,23 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
             const displayElement = document.getElementById('policiesDisplay');
             
             if (!policies || policies.length === 0) {
-                displayElement.innerHTML = '<p>No policy definitions found in the connector</p>';
+                const empty = document.createElement('p');
+                empty.textContent = 'No policy definitions found in the connector';
+                displayElement.replaceChildren(empty);
                 return;
             }
             
             log(`Found ${policies.length} policy definitions in connector`, 'info');
             
-            let html = `
-                <div style="margin-bottom: 15px;">
-                    <strong>Policy Definitions Found:</strong> ${policies.length}<br>
-                    <strong>Query:</strong> offset:0, limit:10, no filters
-                </div>
-            `;
+            const summary = document.createElement('div');
+            summary.style.marginBottom = '15px';
+            summary.append(
+                labelledLine('Policy Definitions Found:', policies.length),
+                document.createElement('br'),
+                labelledLine('Query:', 'offset:0, limit:10, no filters')
+            );
+            
+            displayElement.replaceChildren(summary);
             
             policies.forEach((policy, index) => {
                 const policyId = policy['@id'] || `policy-${index}`;
@@ -736,21 +845,19 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                 const odrlPolicy = policy.policy || {};
                 const createdAt = policy.createdAt ? new Date(policy.createdAt).toLocaleString() : 'Unknown';
 
-                html += `
-                    <div class="dataset-item">
-                        <div><strong>🆔 Policy ID:</strong> ${policyId}</div>
-                        <div><strong>📋 Type:</strong> ${policyType}</div>
-                        <div><strong>🕒 Created:</strong> ${createdAt}</div>
-                        <div style="margin-top: 10px;">
-                            <strong>📜 ODRL Policy:</strong>
-                            <pre style="background: #f8f9fa; padding: 8px; border-radius: 4px; margin: 5px 0; font-size: 0.85em;">${JSON.stringify(odrlPolicy, null, 2)}</pre>
-                        </div>
-                        <button class="btn" onclick="selectPolicy('${policyId}')" style="margin-top: 5px; font-size: 12px; padding: 5px 10px;">Select Policy</button>
-                    </div>
-                `;
+                const item = document.createElement('div');
+                item.className = 'dataset-item';
+
+                item.append(
+                    labelledElement('', '🆔 Policy ID:', policyId),
+                    labelledElement('', '📋 Type:', policyType),
+                    labelledElement('', '🕒 Created:', createdAt),
+                    jsonBlock('📜 ODRL Policy:', odrlPolicy),
+                    actionButton('Select Policy', () => window.selectPolicy(policyId))
+                );
+
+                displayElement.appendChild(item);
             });
-            
-            displayElement.innerHTML = html;
         }
 
         window.fetchContractDefinitions = async function() {
@@ -785,14 +892,16 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                     displayContractDefinitions(contractDefinitions);
                 } else {
                     log('No contract definitions received', 'warning');
-                    document.getElementById('contractDefinitionsDisplay').innerHTML = 
-                        '<p style="color: #856404;">No contract definitions received. Check connector configuration and API key.</p>';
+                    showMessage(
+                        'contractDefinitionsDisplay',
+                        'No contract definitions received. Check connector configuration and API key.',
+                        '#856404'
+                    );
                 }
                 
             } catch (error) {
                 log(`Contract definitions fetch failed: ${error.message}`, 'error');
-                document.getElementById('contractDefinitionsDisplay').innerHTML = 
-                    `<p style="color: #721c24;">Error: ${error.message}</p>`;
+                showMessage('contractDefinitionsDisplay', `Error: ${error.message}`, '#721c24');
             } finally {
                 const contractsBtn = document.getElementById('contractsBtn');
                 contractsBtn.disabled = false;
@@ -804,18 +913,23 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
             const displayElement = document.getElementById('contractDefinitionsDisplay');
             
             if (!contractDefinitions || contractDefinitions.length === 0) {
-                displayElement.innerHTML = '<p>No contract definitions found in the connector</p>';
+                const empty = document.createElement('p');
+                empty.textContent = 'No contract definitions found in the connector';
+                displayElement.replaceChildren(empty);
                 return;
             }
             
             log(`Found ${contractDefinitions.length} contract definitions in connector`, 'info');
             
-            let html = `
-                <div style="margin-bottom: 15px;">
-                    <strong>Contract Definitions Found:</strong> ${contractDefinitions.length}<br>
-                    <strong>Query:</strong> offset:0, limit:10, no filters
-                </div>
-            `;
+            const summary = document.createElement('div');
+            summary.style.marginBottom = '15px';
+            summary.append(
+                labelledLine('Contract Definitions Found:', contractDefinitions.length),
+                document.createElement('br'),
+                labelledLine('Query:', 'offset:0, limit:10, no filters')
+            );
+            
+            displayElement.replaceChildren(summary);
             
             contractDefinitions.forEach((contract, index) => {
                 const contractId = contract['@id'] || `contract-${index}`;
@@ -825,23 +939,21 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                 const assetsSelector = contract.assetsSelector || [];
                 const createdAt = contract.createdAt ? new Date(contract.createdAt).toLocaleString() : 'Unknown';
 
-                html += `
-                    <div class="dataset-item">
-                        <div><strong>🆔 Contract ID:</strong> ${contractId}</div>
-                        <div><strong>📋 Type:</strong> ${contractType}</div>
-                        <div><strong>🔐 Access Policy:</strong> ${accessPolicyId}</div>
-                        <div><strong>📜 Contract Policy:</strong> ${contractPolicyId}</div>
-                        <div><strong>🕒 Created:</strong> ${createdAt}</div>
-                        <div style="margin-top: 10px;">
-                            <strong>🎯 Assets Selector:</strong>
-                            <pre style="background: #f8f9fa; padding: 8px; border-radius: 4px; margin: 5px 0; font-size: 0.85em;">${JSON.stringify(assetsSelector, null, 2)}</pre>
-                        </div>
-                        <button class="btn" onclick="selectContract('${contractId}')" style="margin-top: 5px; font-size: 12px; padding: 5px 10px;">Select Contract</button>
-                    </div>
-                `;
+                const item = document.createElement('div');
+                item.className = 'dataset-item';
+
+                item.append(
+                    labelledElement('', '🆔 Contract ID:', contractId),
+                    labelledElement('', '📋 Type:', contractType),
+                    labelledElement('', '🔐 Access Policy:', accessPolicyId),
+                    labelledElement('', '📜 Contract Policy:', contractPolicyId),
+                    labelledElement('', '🕒 Created:', createdAt),
+                    jsonBlock('🎯 Assets Selector:', assetsSelector),
+                    actionButton('Select Contract', () => window.selectContract(contractId))
+                );
+
+                displayElement.appendChild(item);
             });
-            
-            displayElement.innerHTML = html;
         }
 
         window.selectPolicy = function(policyId) {
@@ -884,13 +996,13 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                 
                 if (cachedResource) {
                     log('✅ Found resource in cache!', 'success');
-                    document.getElementById('resourceResult').innerHTML = `
-                        <h4>🎯 Cached Resource (ID: ${resourceId}):</h4>
-                        <div style="background: #e8f5e8; padding: 10px; border-radius: 4px; margin-bottom: 10px;">
-                            <strong>✅ Retrieved from Cache</strong> - Previously fetched via catalog/assets/policies/contracts
-                        </div>
-                        <pre>${JSON.stringify(cachedResource, null, 2)}</pre>
-                    `;
+                    showResource(
+                        `🎯 Cached Resource (ID: ${resourceId}):`,
+                        '#e8f5e8',
+                        '✅ Retrieved from Cache',
+                        '- Previously fetched via catalog/assets/policies/contracts',
+                        cachedResource
+                    );
                     return;
                 }
                 
@@ -916,24 +1028,22 @@ curl 'https://consumer.connector-dev.startinblox.com/management/v3/contractdefin
                     await window.dataspaceStore.cache.set(resourceId, asset);
                     
                     log('Asset fetched and cached successfully', 'success');
-                    document.getElementById('resourceResult').innerHTML = `
-                        <h4>🎯 Asset Details (ID: ${resourceId}):</h4>
-                        <div style="background: #fff3cd; padding: 10px; border-radius: 4px; margin-bottom: 10px;">
-                            <strong>🔍 Direct API Fetch</strong> - GET /management/v3/assets/${resourceId} (now cached)
-                        </div>
-                        <pre>${JSON.stringify(asset, null, 2)}</pre>
-                    `;
+                    showResource(
+                        `🎯 Asset Details (ID: ${resourceId}):`,
+                        '#fff3cd',
+                        '🔍 Direct API Fetch',
+                        `- GET /management/v3/assets/${resourceId} (now cached)`,
+                        asset
+                    );
                 } else {
                     const errorText = await response.text();
                     log(`Asset fetch failed: HTTP ${response.status}`, 'error');
-                    document.getElementById('resourceResult').innerHTML = 
-                        `<p style="color: #721c24;">HTTP ${response.status}: ${errorText}</p>`;
+                    showMessage('resourceResult', `HTTP ${response.status}: ${errorText}`, '#721c24');
                 }
                 
             } catch (error) {
                 log(`Resource fetch failed: ${error.message}`, 'error');
-                document.getElementById('resourceResult').innerHTML = 
-                    `<p style="color: #721c24;">Error: ${error.message}</p>`;
+                showMessage('resourceResult', `Error: ${error.message}`, '#721c24');
             } finally {
                 const fetchBtn = document.getElementById('fetchResourceBtn');
                 fetchBtn.disabled = false;

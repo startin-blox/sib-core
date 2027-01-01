@@ -93,29 +93,50 @@
        */
       displayResults() {
         const resultsDiv = document.getElementById("results");
-        let html = '<h3>Query Results:</h3>';
-        
+        resultsDiv.textContent = '';
+
+        const heading = document.createElement('h3');
+        heading.textContent = 'Query Results:';
+        resultsDiv.appendChild(heading);
+
         if (this.results.length === 0) {
-          html += '<p>No results found.</p>';
-        } else {
-          html += `<p>Found ${this.results.length} results:</p>`;
-          
-          this.results.forEach((result, index) => {
-            html += `
-              <div class="result-item">
-                <h4>Result ${index + 1}</h4>
-                <p><strong>ID:</strong> ${result['@id'] || 'N/A'}</p>
-                <p><strong>Type:</strong> ${result['@type'] || 'N/A'}</p>
-                <p><strong>Title:</strong> ${result['tc:title'] || 'N/A'}</p>
-                <p><strong>Description:</strong> ${result['description'] || 'N/A'}</p>
-                <p><strong>Country:</strong> ${result['country'] || 'N/A'}</p>
-                <p><strong>Format:</strong> ${result['format'] || 'N/A'}</p>
-              </div>
-            `;
-          });
+          const empty = document.createElement('p');
+          empty.textContent = 'No results found.';
+          resultsDiv.appendChild(empty);
+          return;
         }
-        
-        resultsDiv.innerHTML = html;
+
+        const summary = document.createElement('p');
+        summary.textContent = `Found ${this.results.length} results:`;
+        resultsDiv.appendChild(summary);
+
+        this.results.forEach((result, index) => {
+          const item = document.createElement('div');
+          item.className = 'result-item';
+
+          const title = document.createElement('h4');
+          title.textContent = `Result ${index + 1}`;
+          item.appendChild(title);
+
+          const fields = [
+            ['ID', result['@id'] || 'N/A'],
+            ['Type', result['@type'] || 'N/A'],
+            ['Title', result['tc:title'] || 'N/A'],
+            ['Description', result.description || 'N/A'],
+            ['Country', result.country || 'N/A'],
+            ['Format', result.format || 'N/A'],
+          ];
+
+          for (const [label, value] of fields) {
+            const line = document.createElement('p');
+            const labelElement = document.createElement('strong');
+            labelElement.textContent = `${label}:`;
+            line.append(labelElement, ` ${value}`);
+            item.appendChild(line);
+          }
+
+          resultsDiv.appendChild(item);
+        });
       }
 
       /**
@@ -131,7 +152,7 @@
 
     function updateStatus(status) {
       const output = document.getElementById("output");
-      output.innerHTML = status;
+      output.textContent = status;
       console.log(status);
     }
 
@@ -155,7 +176,15 @@
     async function showContainerData() {
       const containerData = storeQueryExample.getContainerData();
       const output = document.getElementById("output");
-      output.innerHTML = `<h4>Container Data:</h4><pre>${JSON.stringify(containerData, null, 2)}</pre>`;
+      output.textContent = '';
+
+      const heading = document.createElement('h4');
+      heading.textContent = 'Container Data:';
+
+      const body = document.createElement('pre');
+      body.textContent = JSON.stringify(containerData, null, 2);
+
+      output.append(heading, body);
     }
 
     // Initialize on page load
