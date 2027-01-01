@@ -58,11 +58,7 @@ await sibStore.patch({ name: 'Ada Lovelace' }, 'https://example.org/users/1/');
 | The store alone | `@startinblox/store` |
 | The web components, which use the store | `@startinblox/core` |
 
-Never load both in the same page: with the components, import the store from `@startinblox/core/store`.
-
-### Lightweight Store Import
-
-If you only need the store (without the full component framework), use the dedicated store entry point for a much smaller bundle:
+Never load both in the same page: the components bring their own copy of the store. To use the store next to them, import that copy:
 
 ```javascript
 import { sibStore, StoreService, StoreType } from '@startinblox/core/store';
@@ -70,7 +66,7 @@ import { sibStore, StoreService, StoreType } from '@startinblox/core/store';
 
 When loaded via a `<script>` tag, the store is also accessible via the `window.sib.store` namespace (e.g., `window.sib.store.ldp`, `window.sib.store.service`). See the [Store API Documentation](./docs/store.md) for details.
 
-On npm, `@startinblox/core` is version 2.0.6: its store API is older than the one described here. [Migrating from 2.0 to 3.0](./docs/migration-from-2.0.md) lists what changed.
+**On npm, `@startinblox/core` is version 2.0.6.** It has no `@startinblox/core/store` entry: import `@startinblox/core/dist/store.js` instead. Its store API is also older than the one described here: [Migrating from 2.0 to 3.0](./docs/migration-from-2.0.md) lists what changed.
 
 ## Web components
 
