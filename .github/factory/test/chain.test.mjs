@@ -200,6 +200,7 @@ test('a finished issue becomes a draft PR, with its cost', opts, async () => {
   );
   assert.match(r.gh, /pr create --draft --base beta/);
   assert.match(r.gh, /workflow run ci\.yml --ref agent\/issue-7-99/);
+  assert.match(r.gh, /workflow run security\.yml --ref agent\/issue-7-99/);
   assert.match(r.body, /ping @\u200bsomeone/);
   assert.equal(r.result.steps, 2);
   assert.equal(r.result.finished, true);

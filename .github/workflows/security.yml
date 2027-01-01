@@ -1,0 +1,58 @@
+# Looks for security problems that a change adds. Problems that were there before are reported, and do not block.
+name: Security
+on:
+  pull_request:
+  push:
+    branches: [master, beta]
+  schedule:
+    - cron: '17 5 * * 1' # new rules and new advisories, each Monday
+  workflow_dispatch: # started by the factory on the branches of the agents
+permissions: {}
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BASE: ${{ github.base_ref || vars.FACTORY_BASE_BRANCH || 'beta' }}
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, package-manager-cache: false }
+      - name: Get the dependencies before the change
+        env:
+          COMMIT: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          git fetch -q --depth=1 origin "${COMMIT:-$BASE}"
+          git show FETCH_HEAD:package-lock.json > "$RUNNER_TEMP/base-lock.json"
+      - run: node .github/factory/dependencies.mjs "$RUNNER_TEMP/base-lock.json" package-lock.json >> "$GITHUB_STEP_SUMMARY"
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: pipx run zizmor==1.34.0 --offline --min-severity medium .github
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config: |
+            paths-ignore: [cypress, docs, '**/test/**']
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - name: Refuse new alerts
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: node .github/factory/alerts.mjs "$GITHUB_REF" "refs/heads/$BASE" >> "$GITHUB_STEP_SUMMARY"

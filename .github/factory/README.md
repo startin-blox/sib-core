@@ -70,6 +70,23 @@ MODEL_FILE=/path/to/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf ./model.sh start
 - Runs are kept in `~/.local/state/sib-factory`. Delete old ones when you like.
 - Do not register your computer as a GitHub runner instead. GitHub [advises against it](https://docs.github.com/en/actions/reference/security/secure-use) for public repositories: a stranger's PR could run code on it.
 
+## Security checks
+
+`security.yml` runs on every PR, on the branches of the agents, on `master` and `beta`, and each Monday. It refuses what a change **adds**; what was there before is only reported.
+
+- **Dependencies** (`dependencies.mjs`): a serious known vulnerability, a package from another place than npm or our CDN, one without a checksum, or one that runs a script when it is installed.
+- **Code**: GitHub's CodeQL scans the code. `alerts.mjs` refuses new serious alerts. All of them are in the Security tab.
+- **Workflows**: zizmor looks for unsafe workflows. The actions are pinned to a commit, and Dependabot proposes updates once a month.
+
+The factory has its own protections:
+
+- The agent's job can only read the repository. Another job, which never runs the agent's code, publishes the work.
+- Changes to workflows and agent settings are refused (`protectedPaths`).
+- Nothing is published if the work or the summary holds the OpenRouter key, or something that looks like a key or a password. The run fails and says so.
+- Only issues written and labelled by someone with write access are taken.
+
+These checks help the reviewer and do not replace them: they cannot judge whether a change is right, and an agent that hides the key well enough would not be caught.
+
 ## Risks to know
 
 - The agent can run commands and has internet access through them, and the OpenRouter key is in its environment. A malicious instruction could leak the key, so keep its credit limit low and read an issue before you label it.

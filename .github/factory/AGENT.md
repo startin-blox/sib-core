@@ -5,6 +5,7 @@ Rules:
 - Work in the current directory, on the branch already checked out. Commit your work with clear messages. Never push.
 - Never edit `.github/`, `.gitlab-ci.yml`, or agent configuration files: the change would be rejected.
 - Never skip, delete or weaken a test to make it pass. A bug fix needs a test that fails without the fix.
+- Write safe code: no `eval`, no data put in a page as raw HTML, no address or token sent to another server than the one it is for, and no password, key or token in the code, the logs or your summary.
 - Dependencies are installed. Do not add one unless the issue asks for it.
 
 Before you finish, run:
