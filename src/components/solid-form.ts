@@ -191,6 +191,27 @@ export const SolidForm = {
       }
     }
   },
+  /** Keep the translations of the stored texts which are not displayed */
+  async keepTranslations(
+    values: Record<string, any>,
+    resource: any,
+  ): Promise<void> {
+    for (const [key, value] of Object.entries(values)) {
+      if (key.startsWith('@')) continue;
+      const items = [value].flat();
+      if (!items.some(item => item && typeof item === 'object')) {
+        values[key] = (await resource?.keepTranslations?.(key, value)) ?? value;
+        continue;
+      }
+      // Nested resources with their own fields
+      for (const item of items) {
+        if (!item || Object.keys(item).every(name => name.startsWith('@')))
+          continue;
+        if (item['@id'])
+          await this.keepTranslations(item, await this.store.get(item['@id']));
+      }
+    }
+  },
   get value(): object {
     const values = {};
     for (const widget of this.widgets) {
@@ -241,6 +262,7 @@ export const SolidForm = {
           value[predicate]['@id'] = object['@id'];
       }
       await this.completeLists(value);
+      await this.keepTranslations(value, this.resource);
     }
     return transformArrayToContainer(value);
   },
