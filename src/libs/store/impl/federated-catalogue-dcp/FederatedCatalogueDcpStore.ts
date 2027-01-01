@@ -4,6 +4,10 @@ import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import { platform } from '../../platform/index.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
+import {
+  type StoreSubscriber,
+  Subscriptions,
+} from '../../shared/subscriptions.ts';
 import type { IStore, Resource, StoreConfig } from '../../shared/types.ts';
 import { getFederatedCatalogueDcpAPIWrapper } from './FederatedCatalogueDcpAPIWrapper-instance.ts';
 import type { FederatedCatalogueDcpAPIWrapper } from './FederatedCatalogueDcpAPIWrapper.ts';
@@ -122,6 +126,9 @@ function normalizeJsonLdKeys<T>(v: T): T {
  */
 export class FederatedCatalogueDcpStore implements IStore<any> {
   cache: CacheManagerInterface;
+  readonly subscriptions = new Subscriptions();
+  /** Why the last fetch of the catalogue failed */
+  private failure: unknown;
   private api: FederatedCatalogueDcpAPIWrapper | null = null;
   private isFetching = false;
   private pendingGetData: Promise<any> | null = null;
@@ -182,7 +189,9 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
       let payload: DcpCatalog[] = [];
       try {
         payload = await this.api.getAggregatedCatalog();
+        this.failure = undefined;
       } catch (err) {
+        this.failure = err;
         console.error(
           '[FederatedCatalogueDcpStore] Fetch failed; returning empty container.',
           err,
@@ -224,6 +233,9 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
         if (item['@id']) await this.cache.set(item['@id'], item);
       }
       this.notifyComponents(container['@id'] as string, container);
+      this.subscriptions.notify(
+        [container, ...items].map(item => item['@id'] as string),
+      );
       return container;
     };
 
@@ -431,7 +443,8 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
       'ldp:contains': [] as any[],
       permissions: ['view'],
     };
-    await this.setLocalData(localContainer, dataSrc);
+    // Not a change to report: the container is not filled yet
+    await this.storeLocalData(localContainer, dataSrc);
     return localContainer;
   }
 
@@ -449,6 +462,27 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
       );
       return null;
     }
+  }
+
+  subscribe(id: string, callback: StoreSubscriber): () => void {
+    return this.subscriptions.subscribe(id, callback);
+  }
+
+  /** Resource from the cache, or after a fetch of the catalogue */
+  async loadResource(id: string): Promise<Resource | null> {
+    // A fetch in progress has only partly filled the cache
+    await this.pendingGetData?.catch(() => undefined);
+    if (!this.failure) {
+      const cached = await this.get(id);
+      if (cached) return cached;
+    }
+    const prefix = this.buildContainerId('');
+    const targetType = id.startsWith(prefix) ? id.slice(prefix.length) : '';
+    await this.getData({
+      targetType: targetType === 'default' ? '' : targetType,
+    });
+    if (this.failure) throw this.failure;
+    return this.get(id);
   }
 
   post(_r: object, _id: string, _s?: boolean) {
@@ -478,6 +512,7 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
   async cacheResource(key: string, resourceProxy: any) {
     try {
       await this.cache.set(key, resourceProxy);
+      this.subscriptions.notify([key]);
     } catch (error) {
       console.error(
         `[FederatedCatalogueDcpStore] Error caching resource ${key}:`,
@@ -504,6 +539,15 @@ export class FederatedCatalogueDcpStore implements IStore<any> {
   }
 
   async setLocalData(resource: object, id: string): Promise<string | null> {
+    const stored = await this.storeLocalData(resource, id);
+    if (stored) this.subscriptions.notify([id]);
+    return stored;
+  }
+
+  private async storeLocalData(
+    resource: object,
+    id: string,
+  ): Promise<string | null> {
     try {
       const resourceWithId = { ...resource, '@id': id };
       await this.cache.set(id, resourceWithId);

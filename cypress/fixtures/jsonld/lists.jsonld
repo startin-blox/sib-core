@@ -1,0 +1,17 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "items": {
+      "@container": "@list"
+    }
+  },
+  "@id": "https://example.org/list/doc",
+  "@type": "Document",
+  "items": [
+    {
+      "@id": "https://example.org/list/first"
+    },
+    "second",
+    3
+  ]
+}

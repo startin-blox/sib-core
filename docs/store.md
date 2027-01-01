@@ -10,6 +10,7 @@ The StartinBlox Store is a powerful data management layer that handles Linked Da
   - [Data Retrieval](#data-retrieval)
   - [Data Manipulation](#data-manipulation)
   - [Cache Management](#cache-management)
+  - [Subscribing to changes](#subscribing-to-changes)
   - [Language Support](#language-support)
   - [Advanced Querying](#advanced-querying)
   - [Authentication & HTTP](#authentication--http)
@@ -54,6 +55,7 @@ When `store.js` is loaded, the following are exposed globally on `window.sib.sto
 |----------|-------------|
 | `window.sib.store.ldp` | LDP store instance (same as `sibStore` ES export) |
 | `window.sib.store.service` | `StoreService` class for managing multiple stores |
+| `window.sib.store.bindResource` | Loads a resource and follows its changes (see [Subscribing to changes](#subscribing-to-changes)) |
 | `window.sib.store.type` | `StoreType` enum (`LDP`, `FederatedCatalogue`, `DataspaceConnector`) |
 | `window.sib.store.hasQueryIndex(store)` | Type guard: checks if store supports `queryIndex` |
 | `window.sib.store.hasSetLocalData(store)` | Type guard: checks if store supports `setLocalData` |
@@ -337,6 +339,64 @@ Manually add a resource to the cache.
 // Manually cache a resource
 await store.cacheResource('/users/123', userProxy);
 ```
+
+### Subscribing to changes
+
+Both APIs work with every store type, in browsers and in Node.
+
+#### `subscribe(id: string, callback: (id: string) => void): () => void`
+
+Call `callback` each time the resource `id` changes, until the returned function is called. The callback is called asynchronously and only gets the id: read the resource with `store.get(id)`.
+
+```javascript
+const unsubscribe = store.subscribe('https://example.org/users/1/', async id => {
+  const user = await store.get(id); // null once deleted
+});
+
+// Later
+unsubscribe();
+```
+
+Ids are compared as strings: subscribe with the id you give to the store (an absolute URI is safest). Subscribing does not load anything.
+
+What is reported depends on the store:
+
+| Store | Changes reported |
+|-------|------------------|
+| LDP | `post`, `put`, `patch`, `setLocalData` (not with `skipFetch`) and `delete`, made through this store: the resource itself and the containers which list it. A `delete` answered with an error does not report the resource. |
+| FederatedCatalogue, FederatedCatalogueDcp | A fetch of the catalogue, `setLocalData` and `cacheResource`. |
+| DataspaceConnector | A fetch of the catalogue, `cacheResource`, and the creation, update and deletion of assets, policies and contract definitions. |
+
+A change made on the server by someone else is not detected until the store fetches the data again. `clearCache` reports nothing.
+
+After a successful `delete`, the LDP store removes the resource from its cache.
+
+#### `bindResource(store, id, onState): () => void`
+
+A binding without any UI framework: it loads the resource, reports one state at a time, then follows the changes. The returned function ends the binding, also during a load: `onState` is not called anymore.
+
+```javascript
+import { bindResource, sibStore } from '@startinblox/core/store';
+
+const stop = bindResource(sibStore, 'https://example.org/users/', state => {
+  switch (state.status) {
+    case 'loading': // first state only
+      break;
+    case 'empty': // no such resource (state.resource is null), or a container without items
+      break;
+    case 'ready': // state.resource
+      break;
+    case 'error': // state.error
+      break;
+  }
+});
+```
+
+`loading` is reported once. Each change then reports `empty`, `ready` or `error`, possibly the same state as before: read the resource again each time. With the LDP store, HTTP 404 and 410 give `empty`, while other HTTP errors, network errors and non-RDF responses give `error`.
+
+With the FederatedCatalogue store, bind the id of the container returned by `getData`: its items are not cached one by one.
+
+Values of a resource come from the server: display them as text, not as HTML.
 
 ### Language Support
 

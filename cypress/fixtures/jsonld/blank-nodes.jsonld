@@ -1,0 +1,24 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "name": "https://example.org/vocab#name",
+    "child": {
+      "@type": "@id"
+    },
+    "knows": {
+      "@type": "@id"
+    }
+  },
+  "@id": "https://example.org/people/ada",
+  "@type": "Person",
+  "name": "Ada",
+  "child": {
+    "@type": "Person",
+    "name": "Anonymous child"
+  },
+  "knows": {
+    "@id": "_:friend",
+    "@type": "Person",
+    "name": "Named blank"
+  }
+}

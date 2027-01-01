@@ -1,0 +1,21 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "tags": {
+      "@container": "@set"
+    }
+  },
+  "@id": "https://example.org/set/doc",
+  "@type": "Document",
+  "tags": ["alpha", "beta"],
+  "members": {
+    "@set": [
+      {
+        "@id": "https://example.org/set/one"
+      },
+      {
+        "@id": "https://example.org/set/two"
+      }
+    ]
+  }
+}

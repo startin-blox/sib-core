@@ -1,0 +1,35 @@
+{
+  "@context": {
+    "@vocab": "https://cdn.startinblox.com/owl#",
+    "foaf": "http://xmlns.com/foaf/0.1/",
+    "ldp": "http://www.w3.org/ns/ldp#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "acl": "http://www.w3.org/ns/auth/acl#",
+    "permissions": "acl:accessControl",
+    "mode": "acl:mode",
+    "view": "acl:Read",
+    "change": "acl:Write",
+    "name": "rdfs:label"
+  },
+  "@id": "/examples/data/list/users/users.jsonld",
+  "@type": "ldp:Container",
+  "ldp:contains": [
+    {
+      "@id": "/examples/data/list/users/user-1.jsonld",
+      "@type": "foaf:user",
+      "name": "Test User",
+      "permissions": ["view"],
+      "skills": {
+        "@id": "/examples/data/list/users/user-1-skills.jsonld",
+        "@type": "ldp:Container",
+        "ldp:contains": [
+          {
+            "@id": "/examples/data/list/skills/skill-2.jsonld"
+          }
+        ],
+        "permissions": ["view"]
+      }
+    }
+  ],
+  "permissions": ["view"]
+}

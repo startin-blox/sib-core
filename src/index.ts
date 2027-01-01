@@ -49,7 +49,7 @@ import {
 import { StoreType } from './libs/store/shared/types.ts';
 // Libs
 import SolidTemplateElement from './solid-template-element.ts';
-import { StoreService, baseContext } from './store.ts';
+import { StoreService, baseContext, bindResource } from './store.ts';
 
 import { widgetFactory } from './widgets/widget-factory.ts';
 
@@ -108,6 +108,7 @@ export {
   BaseWidgetMixin,
   Helpers,
   baseContext,
+  bindResource,
   // lit-html
   html,
   render,

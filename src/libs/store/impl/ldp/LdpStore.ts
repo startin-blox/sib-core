@@ -1,4 +1,3 @@
-import jsonld from 'jsonld';
 import type * as JSONLDContextParser from 'jsonld-context-parser';
 import PubSub from 'pubsub-js';
 import {
@@ -7,6 +6,10 @@ import {
 } from '../../auth/AuthFetchResolver.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
 import { appendServerSearchToIri } from '../../shared/options/server-search.ts';
+import {
+  type StoreSubscriber,
+  Subscriptions,
+} from '../../shared/subscriptions.ts';
 import type { IStore, Resource } from '../../shared/types.ts';
 
 import {
@@ -26,7 +29,6 @@ import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import type { ContextSource } from '../../contexts/index.ts';
 import {
   createContextParser,
-  jsonLdDocumentLoader,
   registerContext as registerContextDocument,
 } from '../../contexts/index.ts';
 import { platform } from '../../platform/index.ts';
@@ -34,6 +36,7 @@ import type { SearchProvider } from '../../search/SearchProvider.ts';
 import { SolidIndexingSearchProvider } from '../../search/SolidIndexingSearchProvider.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import { appendServerPaginationToIri } from '../../shared/options/server-pagination.ts';
+import { flattenAndCompact } from './flatten-and-compact.ts';
 
 const RDF_CONTENT_TYPES = [
   'application/ld+json',
@@ -119,6 +122,20 @@ export interface IndexQueryContainer {
   'ldp:contains': any[];
 }
 
+/** A page or a search of a container, asked to the server */
+interface PageRequest {
+  /** Id asked for, without the page and search parameters */
+  id: string;
+  /** Cache key of the request: the id with its parameters */
+  key: string;
+  /** Absolute IRI which is fetched */
+  iri: string;
+  parentId?: string;
+}
+
+/** Subscription under which every cached page is listed */
+const ALL_PAGES = '*';
+
 // Proxy of each cached data object, so that an in-memory cache, which returns
 // the same object on each read, always gives the same proxy.
 const proxies = new WeakMap<object, any>();
@@ -127,7 +144,9 @@ export class LdpStore implements IStore<Resource> {
   cache: CacheManagerInterface;
   subscriptionIndex: Map<string, any>; // index of all the containers per resource
   subscriptionVirtualContainersIndex: Map<string, any>; // index of all the containers per resource
+  private pageIndex = new Map<string, any>(); // cached pages per container
   loadingList: Set<string>;
+  readonly subscriptions = new Subscriptions();
   headers: object;
   fetch: (
     input: RequestInfo,
@@ -337,8 +356,10 @@ export class LdpStore implements IStore<Resource> {
           // fetched resource, which would keep properties removed meanwhile.
           await this.cache.delete(key);
         } else if (status === 'fresh') {
-          const resource = await this.get(key);
-          if (resource?.isFullResource?.() && !forceFetch)
+          const resource: any = await this.get(key);
+          // A page must be one, and must not be older than the last write
+          const usable = key === id || resource?.isCurrentPage?.();
+          if (resource?.isFullResource?.() && usable && !forceFetch)
             return await resource; // if resource is not complete, re-fetch it
         }
       }
@@ -367,6 +388,7 @@ export class LdpStore implements IStore<Resource> {
         );
 
         let resource: any = null;
+        let failure: unknown;
         if (this._isLocalId(id)) {
           if (localData == null) localData = {};
           localData['@id'] = id;
@@ -382,9 +404,13 @@ export class LdpStore implements IStore<Resource> {
                 serverPagination,
                 serverSearch,
                 headers,
+                error => {
+                  failure = error;
+                },
               ));
           } catch (error) {
             console.error(id, error);
+            failure = error;
           }
         if (!resource) {
           this.loadingList.delete(loadKey);
@@ -394,6 +420,7 @@ export class LdpStore implements IStore<Resource> {
                 id: loadKey,
                 resource: null,
                 fetchedResource: null,
+                error: failure,
                 store: this,
               },
             }),
@@ -424,6 +451,9 @@ export class LdpStore implements IStore<Resource> {
           parentId ? parentId : key,
           serverPagination,
           serverSearch,
+          key === id
+            ? undefined
+            : this._pageRequest(id, key, clientContext, parentId),
         );
         this.loadingList.delete(loadKey);
         const finalResource = await this.get(key);
@@ -448,6 +478,7 @@ export class LdpStore implements IStore<Resource> {
               id: loadKey,
               resource: null,
               fetchedResource: null,
+              error,
               store: this,
             },
           }),
@@ -455,6 +486,36 @@ export class LdpStore implements IStore<Resource> {
         resolve(null);
       }
     });
+  }
+
+  subscribe(id: string, callback: StoreSubscriber): () => void {
+    return this.subscriptions.subscribe(id, callback);
+  }
+
+  /**
+   * Resource from the cache, or fetched. Unlike `getData`, which resolves with
+   * null, it rejects when the resource cannot be loaded.
+   *
+   * @param id - id of the resource
+   * @returns the resource, null when there is none
+   */
+  async loadResource(id: string): Promise<Resource | null> {
+    // A local resource only exists once set: `getData` would create it
+    if (this._isLocalId(id)) return this.get(id);
+
+    let failure: unknown;
+    const listener = (event: Event) => {
+      const { detail } = event as CustomEvent;
+      if (detail.store === this && detail.id === id) failure = detail.error;
+    };
+    platform.events.addEventListener('resourceReady', listener);
+    try {
+      const resource = await this.getData(id);
+      if (failure) throw failure;
+      return resource ?? null;
+    } finally {
+      platform.events.removeEventListener('resourceReady', listener);
+    }
   }
 
   async fetchAuthn(iri: string, options: any) {
@@ -471,6 +532,8 @@ export class LdpStore implements IStore<Resource> {
    * @param idParent - id of the caller resource. Needed to expand id
    * @param serverPagination - Server pagination query params
    * @param serverSearch - Server search query params
+   * @param headers - additional headers of the request
+   * @param onFailure - told why there is no data, unless it does not exist
    * @returns data in json
    */
   async fetchData(
@@ -480,6 +543,7 @@ export class LdpStore implements IStore<Resource> {
     serverPagination?: ServerPaginationOptions,
     serverSearch?: ServerSearchOptions,
     headers?: object,
+    onFailure?: (error: Error) => void,
   ) {
     this._dataRequested = true;
     let iri = this._getAbsoluteIri(id, context, parentId);
@@ -507,7 +571,11 @@ export class LdpStore implements IStore<Resource> {
       headers: requestHeaders,
       credentials: 'include',
     }).then(response => {
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status !== 404 && response.status !== 410)
+          onFailure?.(new Error(`HTTP ${response.status}`));
+        return;
+      }
       const contentType = (
         response.headers.get('content-type') || ''
       ).toLowerCase();
@@ -515,6 +583,7 @@ export class LdpStore implements IStore<Resource> {
         console.warn(
           `Store: skipping non-RDF response (${contentType}) for ${iri}`,
         );
+        onFailure?.(new Error(`Non-RDF response (${contentType})`));
         return;
       }
       return response.json();
@@ -529,6 +598,7 @@ export class LdpStore implements IStore<Resource> {
    * @param parentId - id of the parent caller
    * @param serverPagination - Server pagination query params
    * @param serverSearch - Server search query params
+   * @param page - the request, when it is the one of a page or a search
    */
   async cacheGraph(
     resources: any,
@@ -537,6 +607,7 @@ export class LdpStore implements IStore<Resource> {
     parentId: string,
     serverPagination?: ServerPaginationOptions,
     serverSearch?: ServerSearchOptions,
+    page?: PageRequest,
   ) {
     this._dataRequested = true;
     // Flatten and compact the graph, which is an issue with large containers having child permissions serialized
@@ -554,19 +625,19 @@ export class LdpStore implements IStore<Resource> {
       parentContext,
       this,
     );
-    await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
-    const flattenedResources: any = await jsonld.flatten(resources, undefined, {
-      documentLoader: jsonLdDocumentLoader,
-    });
-    const compactedResources: any[] = await Promise.all(
-      flattenedResources.map(async r =>
-        jsonld.compact(await r, {}, { documentLoader: jsonLdDocumentLoader }),
-      ),
-    );
+    const emptyData: any = this._toCacheData(emptyResource);
+    if (!page) await this.cache.linkUrlWithId(parentId, emptyData);
+    // The URL of a page must not lead to the container, which is only created
+    // when missing: what is cached for it is not replaced by an empty resource
+    else if (emptyData['@id'] && !(await this.cache.has(emptyData['@id'])))
+      await this.cache.set(emptyData['@id'], emptyData, { partial: true });
+    const compactedResources: any[] = await flattenAndCompact(resources);
     // Only the fetched resource itself is a complete fetch: the other nodes of
     // the graph are partial data merged into what is cached, which must not
     // make an older copy fresh again.
     const fetchedId = resources['@id'] || resources.id;
+    const expandedFetchedId =
+      fetchedId && normalizeContext(parentContext as any).expandTerm(fetchedId);
 
     for (const resource of compactedResources) {
       const id = resource['@id'] || resource.id;
@@ -606,6 +677,11 @@ export class LdpStore implements IStore<Resource> {
       ).getProxy();
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
+
+      if (page && (id === fetchedId || id === expandedFetchedId)) {
+        await this._cachePage(page, id, resourceProxy);
+        continue;
+      }
 
       await this._mergeIntoCache(
         key,
@@ -656,14 +732,75 @@ export class LdpStore implements IStore<Resource> {
     resourceProxy: any,
     partial = false,
   ): Promise<void> {
-    const merge = this.mergeQueue.then(async () => {
+    return this._queueWrite(async () => {
       const cached: any = await this.get(key);
       cached?.merge(resourceProxy);
       // Save again: a persistent cache does not see changes made in memory
       await this.cacheResource(key, cached ?? resourceProxy, { partial });
     });
-    this.mergeQueue = merge.catch(() => undefined);
-    return merge;
+  }
+
+  private _queueWrite(write: () => Promise<void>): Promise<void> {
+    const done = this.mergeQueue.then(write);
+    this.mergeQueue = done.catch(() => undefined);
+    return done;
+  }
+
+  private _pageRequest(
+    id: string,
+    key: string,
+    context: JSONLDContextParser.JsonLdContextNormalized,
+    parentId?: string,
+  ): PageRequest {
+    const base = this._getAbsoluteIri(id, context, parentId ?? '');
+    return { id, key, iri: base + key.slice(id.length), parentId };
+  }
+
+  /**
+   * Cache a page apart from its container and from the other pages. It replaces
+   * the previous one, and is listed to be found when its container changes.
+   * @param page - the request of the page
+   * @param id - `@id` given by the server
+   * @param resourceProxy - the page
+   */
+  private async _cachePage(page: PageRequest, id: string, resourceProxy: any) {
+    const data = resourceProxy.toCacheData();
+    const serverIri = this._getAbsoluteIri(id, null, '');
+    // A server can give the same @id to every page: the page is then cached
+    // under the key of its request
+    if (serverIri !== page.iri) data['@id'] = page.key;
+    data.pageOf = page.id;
+
+    const containers = [
+      ALL_PAGES,
+      serverIri,
+      this._getAbsoluteIri(page.id, null, page.parentId ?? ''),
+      this._getAbsoluteIri(data.resourceId, null, ''),
+    ];
+    const links = [...new Set(containers)].map(resourceId => ({
+      kind: 'page' as const,
+      resourceId,
+      subscriberId: data['@id'],
+    }));
+    for (const { resourceId, subscriberId } of links)
+      this._addSubscription(this.pageIndex, resourceId, subscriberId);
+    await this.cache.addSubscriptions?.(links);
+
+    await this._queueWrite(() => this.cacheResource(page.key, resourceProxy));
+  }
+
+  /**
+   * After a write, no cached page can be trusted: an item may have entered or
+   * left any of them. They stay readable, but `getData` fetches them again.
+   */
+  private async _outdatePages() {
+    for (const id of await this._getSubscribers('page', ALL_PAGES)) {
+      await this._queueWrite(async () => {
+        const page: any = await this.get(id);
+        if (page?.outdate?.())
+          await this.cacheResource(id, page, { partial: true });
+      }).catch(error => console.warn(id, error)); // the write itself was made
+    }
   }
 
   /**
@@ -758,6 +895,7 @@ export class LdpStore implements IStore<Resource> {
     return this._fetch(method, resource, id, bypassLoadingList).then(
       async response => {
         if (response.ok) {
+          await this._outdatePages();
           if (!skipFetch) {
             if (method !== '_LOCAL') {
               await this.clearCache(expandedId);
@@ -838,6 +976,7 @@ export class LdpStore implements IStore<Resource> {
   notifyResources(resourceIds: string[]) {
     resourceIds = [...new Set(resourceIds)]; // remove duplicates
     for (const id of resourceIds) PubSub.publish(id);
+    this.subscriptions.notify(resourceIds);
   }
 
   /**
@@ -928,6 +1067,10 @@ export class LdpStore implements IStore<Resource> {
 
       await this.cache.delete(id);
     }
+    // The pages of a container are removed with it
+    const iri = this._getAbsoluteIri(id, null, '');
+    for (const pageId of await this._getSubscribers('page', iri))
+      await this.cache.delete(pageId);
   }
 
   /**
@@ -1013,6 +1156,13 @@ export class LdpStore implements IStore<Resource> {
       'virtualContainer',
       expandedId,
     );
+
+    if (deleted.ok) {
+      await this._outdatePages();
+      await this.cache.delete(expandedId);
+      // Not published to the components, which do not expect it
+      this.subscriptions.notify([expandedId]);
+    }
 
     this.refreshResources([...resourcesToNotify, ...resourcesToRefresh]).then(
       resourceIds => this.notifyResources(resourceIds),
@@ -1138,15 +1288,18 @@ export class LdpStore implements IStore<Resource> {
     kind: CacheSubscriptionKind,
     resourceId: string,
   ): Promise<string[]> {
-    const index =
-      kind === 'container'
-        ? this.subscriptionIndex
-        : this.subscriptionVirtualContainersIndex;
+    const index = {
+      container: this.subscriptionIndex,
+      virtualContainer: this.subscriptionVirtualContainersIndex,
+      page: this.pageIndex,
+    }[kind];
     let saved: string[] = [];
     try {
       saved = (await this.cache.getSubscribers?.(kind, resourceId)) ?? [];
     } catch (error) {
-      console.error(resourceId, error);
+      // Without the saved pages, the ones known by this instance are handled
+      const log = kind === 'page' ? console.warn : console.error;
+      log(resourceId, error);
     }
     return [...new Set<string>([...(index.get(resourceId) || []), ...saved])];
   }

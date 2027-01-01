@@ -19,9 +19,9 @@ export interface CacheSetOptions {
 
 /**
  * Kind of link between a resource and a container which must be told when it
- * changes.
+ * changes. A `page` link goes from a container to one of its cached pages.
  */
-export type CacheSubscriptionKind = 'container' | 'virtualContainer';
+export type CacheSubscriptionKind = 'container' | 'virtualContainer' | 'page';
 
 export interface CacheSubscription {
   kind: CacheSubscriptionKind;

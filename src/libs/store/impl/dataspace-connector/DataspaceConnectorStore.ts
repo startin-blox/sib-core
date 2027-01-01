@@ -6,6 +6,10 @@ import { InMemoryCacheManager } from '../../cache/InMemory.ts';
 import { platform } from '../../platform/index.ts';
 import type { ServerPaginationOptions } from '../../shared/options/server-pagination.ts';
 import type { ServerSearchOptions } from '../../shared/options/server-search.ts';
+import {
+  type StoreSubscriber,
+  Subscriptions,
+} from '../../shared/subscriptions.ts';
 import type { IStore, Resource, StoreConfig } from '../../shared/types.ts';
 
 import type {
@@ -36,6 +40,7 @@ export class DataspaceConnectorStore implements IStore<Resource> {
   cache: CacheManagerInterface;
   session: Promise<any> | undefined;
   headers?: object;
+  readonly subscriptions = new Subscriptions();
 
   private config: DataspaceConnectorConfig;
   private authToken: string | null = null;
@@ -182,6 +187,19 @@ export class DataspaceConnectorStore implements IStore<Resource> {
     }
   }
 
+  subscribe(id: string, callback: StoreSubscriber): () => void {
+    return this.subscriptions.subscribe(id, callback);
+  }
+
+  /** Resource from the cache, or from the catalogue */
+  async loadResource(id: string): Promise<Resource | null> {
+    const cached = await this.cache.get(id);
+    if (cached) return cached;
+    // `get` answers null for a failure too
+    if (!(await this.getCatalog())) throw new Error('Catalog request failed');
+    return (await this.cache.get(id)) ?? null;
+  }
+
   // Dataspace Protocol specific methods
 
   /**
@@ -225,6 +243,13 @@ export class DataspaceConnectorStore implements IStore<Resource> {
         }
       }
     }
+
+    const datasets = Array.isArray(catalog['dcat:dataset'])
+      ? catalog['dcat:dataset']
+      : [];
+    this.subscriptions.notify(
+      [catalog, ...datasets].map(item => item['@id']).filter(Boolean),
+    );
 
     return catalog;
   }
@@ -1835,6 +1860,8 @@ export class DataspaceConnectorStore implements IStore<Resource> {
       await this.cache.set(createdAsset['@id'], createdAsset as Resource);
     }
 
+    this.subscriptions.notify([createdAsset['@id']]);
+
     return createdAsset;
   }
 
@@ -2028,6 +2055,7 @@ export class DataspaceConnectorStore implements IStore<Resource> {
 
     // Remove from cache
     await this.cache.delete(assetId);
+    this.subscriptions.notify([assetId]);
 
     // Remove asset agreement mappings
     this.assetAgreements.delete(assetId);
@@ -2136,6 +2164,8 @@ export class DataspaceConnectorStore implements IStore<Resource> {
       await this.cache.set(createdPolicy['@id'], createdPolicy as Resource);
     }
 
+    this.subscriptions.notify([createdPolicy['@id']]);
+
     return createdPolicy;
   }
 
@@ -2192,6 +2222,8 @@ export class DataspaceConnectorStore implements IStore<Resource> {
     // Update cache (cast to Resource for compatibility)
     await this.cache.set(policyId, updatedPolicy as Resource);
 
+    this.subscriptions.notify([policyId]);
+
     return updatedPolicy;
   }
 
@@ -2223,6 +2255,7 @@ export class DataspaceConnectorStore implements IStore<Resource> {
 
     // Remove from cache
     await this.cache.delete(policyId);
+    this.subscriptions.notify([policyId]);
 
     return true;
   }
@@ -2337,6 +2370,8 @@ export class DataspaceConnectorStore implements IStore<Resource> {
       await this.cache.set(createdContract['@id'], createdContract as Resource);
     }
 
+    this.subscriptions.notify([createdContract['@id']]);
+
     return createdContract;
   }
 
@@ -2398,6 +2433,8 @@ export class DataspaceConnectorStore implements IStore<Resource> {
     // Update cache (cast to Resource for compatibility)
     await this.cache.set(contractId, updatedContract as Resource);
 
+    this.subscriptions.notify([contractId]);
+
     return updatedContract;
   }
 
@@ -2432,6 +2469,7 @@ export class DataspaceConnectorStore implements IStore<Resource> {
 
     // Remove from cache
     await this.cache.delete(contractId);
+    this.subscriptions.notify([contractId]);
 
     return true;
   }
@@ -2505,6 +2543,7 @@ export class DataspaceConnectorStore implements IStore<Resource> {
 
   async cacheResource(key: string, resourceProxy: any): Promise<void> {
     await this.cache.set(key, resourceProxy);
+    this.subscriptions.notify([key]);
   }
 
   _getLanguage(): string {

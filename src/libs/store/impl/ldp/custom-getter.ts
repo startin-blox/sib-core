@@ -64,7 +64,15 @@ export interface CachedGetter {
   parentId: string;
   serverPagination: object;
   serverSearch: object;
+  /** For a page or a search: the id asked for, without its parameters */
+  pageOf?: string;
+  /** A write was made since the page was fetched */
+  outdated?: boolean;
 }
+
+/** Options which were given: a getter without them holds an empty object */
+const nonEmpty = (options: object): any =>
+  options && Object.keys(options).length > 0 ? options : undefined;
 
 export class CustomGetter {
   private cacheData?: CachedGetter;
@@ -351,14 +359,40 @@ export class CustomGetter {
    * the fetched data is not necessarily merged into this object.
    */
   private async fetchOwnData(forceFetch = false) {
-    const fetched: any = await this.getResource(
-      this.resourceId,
-      { ...this.clientContext, ...this.serverContext },
-      this.parentId,
-      forceFetch,
-    );
+    const context = { ...this.clientContext, ...this.serverContext };
+    const pageOf = this.cacheData?.pageOf;
+    // A page is asked for with its parameters, not to be taken for its container
+    const fetched: any =
+      pageOf === undefined
+        ? await this.getResource(
+            this.resourceId,
+            context,
+            this.parentId,
+            forceFetch,
+          )
+        : await this.#store.getData(
+            pageOf,
+            context,
+            this.parentId,
+            undefined,
+            forceFetch,
+            nonEmpty(this.serverPagination),
+            nonEmpty(this.serverSearch),
+          );
     const data = fetched?.getResourceData?.();
     if (data) this.resource = data;
+  }
+
+  /** True for a cached page or search which no write made outdated */
+  isCurrentPage(): boolean {
+    return this.cacheData?.pageOf !== undefined && !this.cacheData.outdated;
+  }
+
+  /** Mark a page as outdated, false when this is not a current page */
+  outdate(): boolean {
+    if (!this.cacheData || !this.isCurrentPage()) return false;
+    this.cacheData.outdated = true;
+    return true;
   }
 
   static getEmptyResource(
@@ -387,7 +421,8 @@ export class CustomGetter {
   getLiteralValue(value: any): string | string[] | null {
     if (typeof value !== 'object' || value === null) return value;
     // value object: https://www.w3.org/TR/json-ld11/#value-objects
-    if (value['@value']) return value['@value']; // 1 language
+    // A value which is empty or false is a value: `0` and `''` are not `undefined`
+    if ('@value' in value) return value['@value']; // 1 language
     if (!Array.isArray(value)) return value;
     if (value.length === 0) return null;
     if (!Array.isArray(value[0])) return value;
@@ -615,9 +650,10 @@ export class CustomGetter {
       permissions = this.resource[perms];
     }
 
+    if (permissions === undefined || permissions === null) return [];
     if (!Array.isArray(permissions)) permissions = [permissions]; // convert to array if compacted to 1 resource
 
-    return permissions ? permissions : [];
+    return permissions;
   }
 
   /**

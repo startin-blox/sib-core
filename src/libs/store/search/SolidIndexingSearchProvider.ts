@@ -740,15 +740,20 @@ sh:property [
     profileUrl: string,
     headers: Record<string, string>,
   ): Promise<string> {
-    const load = (url: string) =>
-      this.store.fetchAuthn(url, {
+    const load = async (url: string) => {
+      const response = await this.store.fetchAuthn(url, {
         method: 'GET',
         headers: { Accept: 'application/ld+json', ...headers },
       });
+      // A document which is refused is not one without index: say what failed
+      if (!response.ok) {
+        throw new Error(`${url} answered HTTP ${response.status}`);
+      }
+      return response.json();
+    };
     try {
       // 1. Load the profile document
-      const profileResponse = await load(profileUrl);
-      const profileData = await profileResponse.json();
+      const profileData = await load(profileUrl);
 
       // 2. Extract the publicTypeIndex URL
       const publicTypeIndexUrl = this.extractPublicTypeIndexUrl(profileData);
@@ -757,8 +762,7 @@ sh:property [
       }
 
       // 3. Load the publicTypeIndex document
-      const typeIndexResponse = await load(publicTypeIndexUrl);
-      const typeIndexData = await typeIndexResponse.json();
+      const typeIndexData = await load(publicTypeIndexUrl);
 
       // 4. Find the first idx:Index instance
       const indexUri = this.extractIndexUri(typeIndexData);

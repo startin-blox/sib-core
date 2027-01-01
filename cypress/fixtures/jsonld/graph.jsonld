@@ -1,0 +1,24 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "name": "https://example.org/vocab#name",
+    "related": {
+      "@type": "@id"
+    }
+  },
+  "@graph": [
+    {
+      "@id": "https://example.org/graph/one",
+      "@type": "Thing",
+      "name": "One"
+    },
+    {
+      "@id": "https://example.org/graph/two",
+      "@type": "Thing",
+      "name": "Two",
+      "related": {
+        "@id": "https://example.org/graph/one"
+      }
+    }
+  ]
+}

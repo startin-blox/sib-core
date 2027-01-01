@@ -8,6 +8,7 @@ import type { KeycloakLoginOptions } from '../impl/federated-catalogue/Federated
 import type { IndexQueryOptions } from '../impl/ldp/LdpStore.ts';
 import type { ServerPaginationOptions } from './options/server-pagination.ts';
 import type { ServerSearchOptions } from './options/server-search.ts';
+import type { StoreSubscriber } from './subscriptions.ts';
 
 // Add the missing ConjunctionQueryOptions interface
 export interface ConjunctionQueryOptions {
@@ -111,12 +112,22 @@ export interface IStore<T> {
   selectLanguage(selectedLanguageCode: string): void;
 
   subscribeResourceTo(resourceId: string, nestedResourceId: string): void;
+  /**
+   * Calls back each time the resource changes, until the returned function is
+   * called.
+   */
+  subscribe(id: string, callback: StoreSubscriber): () => void;
   getExpandedPredicate(
     property: string,
     context: JSONLDContextParser.JsonLdContextNormalized | null,
   ): string | null;
 
   // Optional methods that some stores implement
+  /**
+   * Resource from the cache, or fetched. Null when there is none, and rejects
+   * when it cannot be loaded.
+   */
+  loadResource?(id: string): Promise<Resource | null>;
   /**
    * Takes the options of a `StoreService.init` call made after the store was
    * created, and returns the names of the options it could not apply.

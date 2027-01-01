@@ -1,0 +1,29 @@
+{
+  "@context": {
+    "@vocab": "https://example.org/vocab#",
+    "count": {
+      "@type": "http://www.w3.org/2001/XMLSchema#integer"
+    },
+    "date": {
+      "@type": "http://www.w3.org/2001/XMLSchema#date"
+    },
+    "active": {
+      "@type": "http://www.w3.org/2001/XMLSchema#boolean"
+    },
+    "pi": {
+      "@type": "http://www.w3.org/2001/XMLSchema#double"
+    },
+    "code": {
+      "@type": "https://example.org/vocab#Code"
+    },
+    "plain": "https://example.org/vocab#plain"
+  },
+  "@id": "https://example.org/typed/doc",
+  "@type": "Document",
+  "count": 3,
+  "date": "2026-01-02",
+  "active": true,
+  "pi": 3.14,
+  "code": "A-1",
+  "plain": "text"
+}
