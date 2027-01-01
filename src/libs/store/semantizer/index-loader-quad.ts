@@ -11,6 +11,7 @@ import type {
 import { LoaderBase } from '@semantizer/util-loader-base';
 import { contextDocumentLoader } from '../contexts/index.ts';
 import { StoreService } from '../storeService.ts';
+import { indexLoadFailure, readIndexAnswer } from './index-load-failure.ts';
 
 export default class LoaderQuadStreamCore
   extends LoaderBase
@@ -50,17 +51,14 @@ export default class LoaderQuadStreamCore
     console.log('[LoaderQuadStreamCore] Loading URI:', uri);
     console.log('[LoaderQuadStreamCore] Custom headers:', this.customHeaders);
     console.log('[LoaderQuadStreamCore] Final headers:', headers);
-    const response = await store.fetchAuthn(uri, {
-      method: 'GET',
-      headers: headers,
-      credentials: 'include',
-    });
+    const { response, text: responseText } = await readIndexAnswer(uri, () =>
+      store.fetchAuthn(uri, {
+        method: 'GET',
+        headers: headers,
+        credentials: 'include',
+      }),
+    );
 
-    if (!response.ok) {
-      throw new Error();
-    }
-
-    const responseText = await response.text();
     const input = new Readable({
       read: () => {
         input.push(responseText);
@@ -71,6 +69,17 @@ export default class LoaderQuadStreamCore
       documentLoader: contextDocumentLoader,
     });
     const quads = parserJsonld.import(input);
+    // The strategies only log the errors of a stream: tell the listeners, so
+    // that a query which reads a sub-index does not wait for an answer.
+    let ended = false;
+    quads.on('end', () => {
+      ended = true;
+    });
+    quads.on('error', error => {
+      console.error('[LoaderQuadStreamCore] Error loading quads', error);
+      if (ended) return;
+      indexLoadFailure(uri, response, 'the answer is not a JSON-LD index');
+    });
 
     return quads;
   }

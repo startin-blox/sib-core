@@ -352,6 +352,19 @@ For search patterns, the provider extracts a 3-character prefix:
 // Pattern: "rom.*"
 ```
 
+The letters with accents are part of the prefix: `Cēsis Castle` gives the
+pattern `cēs.*`, which the `cēs.*` entries of an index answer. The prefix of a
+value without accent does not change.
+
+### 5. Exact Matching
+
+A property of `exactMatchMapping` is not searched by prefix: the shape asks
+for the whole value, as it is given and in lower case. `Croatia` finds the
+entries whose pattern is `Croatia` or `croatia`, and `SLOVAKIA` finds the ones
+whose pattern is `slovakia`. A value which is only similar is not found:
+`Slovak` finds nothing, and neither does `croatia` when the index holds
+`Croatia`.
+
 ## API Reference
 
 ### IndexQueryOptions
@@ -390,6 +403,38 @@ async queryIndex(options: IndexQueryOptions): Promise<any[]>
 // Multi-field conjunction query (AND logic)
 async queryIndexConjunction(options: ConjunctionQueryOptions): Promise<any[]>
 ```
+
+## Failures of an index load
+
+Every load of an index which fails rejects the promise of `queryIndex()` and
+`queryIndexConjunction()`, whatever the level of that index: the root index, a
+sub-index or a final index. A load fails when the answer is not a success (404,
+403, …), or when its body is not a JSON-LD index.
+
+The promise rejects with an `IndexLoadError`, whose message gives the address
+of the index and the status of the answer:
+
+```
+The index http://example.com/3DObjects-title-index.jsonld could not be loaded: HTTP 404
+```
+
+The error carries them as well, in `address` and `status`.
+
+**A sub-index which fails fails the whole query.** When a query reads several
+sub-indexes and one of them fails while the others answer, the query rejects
+and gives no resource at all: a search never answers with results which are
+known to be incomplete. The strategies of the semantizer keep the failure of a
+sub-index for themselves, so the provider listens to the loads of its own
+indexes instead of waiting for a stream of results which never ends.
+
+**Only the failures of its own indexes reject a query.** Two searches which
+run at the same time on different indexes do not disturb each other: a query
+rejects on the failure of an index it reads itself, and `queryIndexConjunction`
+rejects as soon as one of its queries does.
+
+Callers must handle the rejection instead of waiting: `solid-display` hides its
+loader and shows no result, and the prompt search answers with the status
+`error` and the error.
 
 ## Endpoint Requirements
 

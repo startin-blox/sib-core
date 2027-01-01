@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SIB test: index search</title>
+    <script type="module" src="../../dist/index.js"></script>
+  </head>
+  <body>
+    <h3>solid-form-search + solid-display on an index which answers</h3>
+    <solid-form-search
+      id="index-search"
+      fields="tc:title"
+      submit-button="Search"
+    ></solid-form-search>
+    <div id="index-search-loader" class="loader" hidden>Loading</div>
+    <solid-display
+      id="index-search-display"
+      filtered-by="index-search"
+      filtered-on="index"
+      data-src-index="http://0.0.0.0:3000/examples/data/ai/cypress/3DObjects-index.jsonld"
+      data-rdf-type="tc:3DObject"
+      fields="tc:title"
+      loader-id="index-search-loader"
+    ></solid-display>
+
+    <h3>solid-form-search + solid-display on an index which is missing</h3>
+    <solid-form-search
+      id="missing-index-search"
+      fields="tc:title"
+      submit-button="Search"
+    ></solid-form-search>
+    <div id="missing-index-loader" class="loader" hidden>Loading</div>
+    <solid-display
+      id="missing-index-display"
+      filtered-by="missing-index-search"
+      filtered-on="index"
+      data-src-index="http://0.0.0.0:3000/examples/data/ai/cypress/3DObjects-missing-index.jsonld"
+      data-rdf-type="tc:3DObject"
+      fields="tc:title"
+      loader-id="missing-index-loader"
+    ></solid-display>
+  </body>
+</html>

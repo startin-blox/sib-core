@@ -11,6 +11,7 @@ import type {
 import { LoaderBase } from '@semantizer/util-loader-base';
 import { contextDocumentLoader } from '../contexts/index.ts';
 import { StoreService } from '../storeService.ts';
+import { indexLoadFailure, readIndexAnswer } from './index-load-failure.ts';
 
 export default class IndexLoader extends LoaderBase implements Loader {
   private customHeaders: Record<string, string> = {};
@@ -47,18 +48,14 @@ export default class IndexLoader extends LoaderBase implements Loader {
     console.log('[IndexLoader] Loading URI:', uri);
     console.log('[IndexLoader] Custom headers:', this.customHeaders);
     console.log('[IndexLoader] Final headers:', headers);
-    const response = await store.fetchAuthn(uri, {
-      method: 'GET',
-      headers: headers,
-      credentials: 'include',
-    });
+    const { response, text: responseText } = await readIndexAnswer(uri, () =>
+      store.fetchAuthn(uri, {
+        method: 'GET',
+        headers: headers,
+        credentials: 'include',
+      }),
+    );
 
-    // @ts-ignore
-    if (!response && !response.ok) {
-      throw new Error(response);
-    }
-
-    const responseText = await response.text();
     const input = new Readable({
       read: () => {
         input.push(responseText);
@@ -72,18 +69,24 @@ export default class IndexLoader extends LoaderBase implements Loader {
     const resDataset = datasetFactory.dataset();
 
     const quadsRes = new Promise<DatasetCoreRdfjs>((resolve, reject) => {
+      let settled = false;
       quads.on('data', (quad: Quad) => {
         resDataset.add(quad);
         if (quad === null) {
+          settled = true;
           resolve(resDataset);
         }
       });
       quads.on('end', () => {
+        settled = true;
         resolve(resDataset);
       });
       quads.on('error', error => {
         console.error('[IndexLoader] Error loading quads', error);
-        reject();
+        if (settled) return;
+        reject(
+          indexLoadFailure(uri, response, 'the answer is not a JSON-LD index'),
+        );
       });
     });
 
