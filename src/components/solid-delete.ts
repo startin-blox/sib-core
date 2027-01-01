@@ -8,6 +8,11 @@ import { html, render } from 'lit';
 import { trackRenderAsync } from '../logger.ts';
 import { ContextMixin } from '../mixins/contextMixin.ts';
 
+/**
+ * Button which deletes a resource.
+ *
+ * @demo examples/solid-delete.html
+ */
 export const SolidDelete = {
   name: 'solid-delete',
   use: [NextMixin, ValidationMixin, AttributeBinderMixin, ContextMixin],

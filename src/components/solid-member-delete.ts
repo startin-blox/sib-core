@@ -11,6 +11,11 @@ import { base_context } from '../libs/store/impl/ldp/LdpStore.ts';
 import { trackRenderAsync } from '../logger.ts';
 import { ContextMixin } from '../mixins/contextMixin.ts';
 
+/**
+ * Button which removes a given user from a group.
+ *
+ * @demo examples/solid-member-delete.html
+ */
 export const SolidMemberDelete = {
   name: 'solid-member-delete',
   use: [NextMixin, ValidationMixin, ContextMixin],

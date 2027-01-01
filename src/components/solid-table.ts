@@ -20,6 +20,11 @@ import { spread } from '../libs/lit-helpers.ts';
 import type { Resource } from '../libs/store/shared/types.ts';
 import { trackRenderAsync } from '../logger.ts';
 
+/**
+ * Displays a resource or a container as a table, with optional selection of lines and editable cells.
+ *
+ * @demo examples/solid-table.html
+ */
 export const SolidTable = {
   name: 'solid-table',
   use: [

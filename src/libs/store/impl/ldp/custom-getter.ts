@@ -64,7 +64,15 @@ export interface CachedGetter {
   parentId: string;
   serverPagination: object;
   serverSearch: object;
+  /** For a page or a search: the id asked for, without its parameters */
+  pageOf?: string;
+  /** A write was made since the page was fetched */
+  outdated?: boolean;
 }
+
+/** Options which were given: a getter without them holds an empty object */
+const nonEmpty = (options: object): any =>
+  options && Object.keys(options).length > 0 ? options : undefined;
 
 export class CustomGetter {
   private cacheData?: CachedGetter;
@@ -125,182 +133,189 @@ export class CustomGetter {
     if (!path) return;
 
     // Specific case where the predicates is a full IRI, avoid splitting it on the dot notation
+    // My goal is to be able to solve user['circles.ldp:contains'] on the fly
+    // If we do not check the url protocol, then it is considered valid
+    // No exception is thrown to find it out: it would cost on each property read
+    if (typeof path !== 'string' || !/^https?:/i.test(path))
+      return this.#getFromPath(path);
+
     try {
-      const isUrl = new URL(path);
-      // My goal is to be able to solve user['circles.ldp:contains'] on the fly
-      // If we do not check the url protocol, then it is considered valid
-      if (!isUrl.protocol.startsWith('http'))
-        throw new Error('Not a valid HTTP url');
+      new URL(path); // throws when it is not valid
       // If the path is a HTTP-scheme based URL, we need to fetch the resource directly
-      if (isUrl) {
-        let resources = await this.getList(path);
-        if (!resources || (Array.isArray(resources) && resources.length === 0))
-          return undefined;
-        if (!Array.isArray(resources)) resources = [resources]; // convert to array if compacted to 1 resource
+      let resources = await this.getList(path);
+      if (!resources || (Array.isArray(resources) && resources.length === 0))
+        return undefined;
+      if (!Array.isArray(resources)) resources = [resources]; // convert to array if compacted to 1 resource
 
-        const result = resources
-          ? Promise.all(
-              resources.map(async (res: object) => {
-                let resource: any = await this.#store.get(res['@id']);
-                if (resource) return resource;
+      const result = resources
+        ? Promise.all(
+            resources.map(async (res: object) => {
+              let resource: any = await this.#store.get(res['@id']);
+              if (resource) return resource;
 
-                // if not in cache, generate the basic resource
-                resource = new CustomGetter(
-                  res['@id'],
-                  { '@id': res['@id'] },
-                  this.clientContext,
-                  this.serverContext,
-                  this.parentId,
-                  undefined,
-                  undefined,
-                  this.#store,
-                ).getProxy();
-                await this.#store.cacheResource(res['@id'], resource); // put it in cache
-                return resource; // and return it
-              }),
-            )
-          : [];
+              // if not in cache, generate the basic resource
+              resource = new CustomGetter(
+                res['@id'],
+                { '@id': res['@id'] },
+                this.clientContext,
+                this.serverContext,
+                this.parentId,
+                undefined,
+                undefined,
+                this.#store,
+              ).getProxy();
+              await this.#store.cacheResource(res['@id'], resource); // put it in cache
+              return resource; // and return it
+            }),
+          )
+        : [];
 
-        return result;
-      }
+      return result;
     } catch {
-      if (!path.split) return undefined;
+      return this.#getFromPath(path);
+    }
+  }
 
-      // Split the path on each dots
-      const path1: string[] = path.split('.');
+  /**
+   * Value of a property name or of a path with the `.` notation
+   */
+  async #getFromPath(path: any): Promise<any> {
+    if (!path.split) return undefined;
 
-      // Intermediate path var to request each resource individually until the path traversal is completed
-      const path2: string[] = [];
+    // Split the path on each dots
+    const path1: string[] = path.split('.');
 
-      // Actual value found from the store, if any
-      let value: any;
+    // Intermediate path var to request each resource individually until the path traversal is completed
+    const path2: string[] = [];
 
-      if (!this.isFullResource()) {
-        // if resource is not complete, fetch it first
-        await this.fetchOwnData();
+    // Actual value found from the store, if any
+    let value: any;
+
+    if (!this.isFullResource()) {
+      // if resource is not complete, fetch it first
+      await this.fetchOwnData();
+    }
+
+    // If the path contains dot, we need to traverse the path recursively
+    // We do that by poping one element from path1 at each step and affecting it to path2
+    // Trying to get the value from it
+    while (true) {
+      // Try to get the value directly first, then fall back to getList for containers
+      value = this.resource[path1[0]];
+      if (!value) {
+        const expandedPath = this.getExpandedPredicate(path1[0]);
+        if (expandedPath) {
+          value = this.resource[expandedPath];
+        }
       }
 
-      // If the path contains dot, we need to traverse the path recursively
-      // We do that by poping one element from path1 at each step and affecting it to path2
-      // Trying to get the value from it
-      while (true) {
-        // Try to get the value directly first, then fall back to getList for containers
-        value = this.resource[path1[0]];
-        if (!value) {
-          const expandedPath = this.getExpandedPredicate(path1[0]);
-          if (expandedPath) {
-            value = this.resource[expandedPath];
-          }
+      // If still no value, try getList (for container/array cases)
+      if (!value) {
+        value = await this.getList(path1[0]);
+        if (Array.isArray(value) && value.length === 0) {
+          value = undefined;
         }
-
-        // If still no value, try getList (for container/array cases)
-        if (!value) {
-          value = await this.getList(path1[0]);
-          if (Array.isArray(value) && value.length === 0) {
-            value = undefined;
-          }
-        }
-
-        if (path1.length <= 1) break; // no dot path
-        const lastPath1El = path1.pop();
-        if (lastPath1El) path2.unshift(lastPath1El);
       }
 
-      if (path2.length === 0) {
-        // end of the path
-        if (!value || !value['@id']) return this.getLiteralValue(value); // no value or not a resource
+      if (path1.length <= 1) break; // no dot path
+      const lastPath1El = path1.pop();
+      if (lastPath1El) path2.unshift(lastPath1El);
+    }
 
-        // Check if this is just a reference (like @type: @id properties) that shouldn't be fetched
-        // If the object only has @id and optionally @type, handle it specially
-        const valueKeys = Object.keys(value).filter(k => k !== '@type');
-        if (valueKeys.length === 1 && valueKeys[0] === '@id') {
-          // First check if it's already cached - if so, use the cached resource
-          const cachedResource = await this.#store.get(value['@id']);
-          if (cachedResource) {
-            return cachedResource;
-          }
+    if (path2.length === 0) {
+      // end of the path
+      if (!value || !value['@id']) return this.getLiteralValue(value); // no value or not a resource
 
-          // Try to determine if this is a @type: @id property by checking context
-          try {
-            const mergedContext = mergeContexts(
-              this.clientContext,
-              this.serverContext,
-            );
-            const rawContext = getRawContext(mergedContext);
-
-            // Check both the compact and expanded forms of the path
-            const pathsToCheck = [path];
-
-            // Try to get the expanded form too if different from the compact form
-            try {
-              const expandedPath = this.getExpandedPredicate(path);
-              if (expandedPath && expandedPath !== path) {
-                pathsToCheck.push(expandedPath);
-              }
-            } catch (_expandError) {
-              // Expansion failed, continue with just the original path
-            }
-
-            // Check if any form of the path is defined as @type: @id in context
-            for (const pathToCheck of pathsToCheck) {
-              if (
-                rawContext?.[pathToCheck] &&
-                typeof rawContext[pathToCheck] === 'object' &&
-                rawContext[pathToCheck]['@type'] === '@id'
-              ) {
-                // This is a @type: @id property, return the string ID directly
-                return value['@id'];
-              }
-            }
-          } catch (error) {
-            // If context parsing fails, continue with normal flow
-            console.warn('Context parsing failed in CustomGetter:', error);
-          }
-
-          // If not explicitly @type: @id or context check failed, try to fetch the resource
-          if (!this._isResolvableAsRdf(value['@id'])) {
-            return value['@id']; // non-RDF URL, return as string
-          }
-          try {
-            const resource = await this.getResource(
-              value['@id'],
-              mergeContexts(this.clientContext, this.serverContext),
-              this.parentId || this.resourceId,
-            );
-
-            // If resource was successfully fetched, return it
-            if (resource !== null) {
-              return resource;
-            }
-          } catch (fetchError) {
-            // Resource fetch failed, fall back to returning the @id string
-            console.warn('Failed to fetch resource:', value['@id'], fetchError);
-          }
-
-          // If resource couldn't be fetched or fetch failed, return the @id string directly
-          // This handles cases where the context isn't available or the fetch fails
-          return value['@id'];
+      // Check if this is just a reference (like @type: @id properties) that shouldn't be fetched
+      // If the object only has @id and optionally @type, handle it specially
+      const valueKeys = Object.keys(value).filter(k => k !== '@type');
+      if (valueKeys.length === 1 && valueKeys[0] === '@id') {
+        // First check if it's already cached - if so, use the cached resource
+        const cachedResource = await this.#store.get(value['@id']);
+        if (cachedResource) {
+          return cachedResource;
         }
 
+        // Try to determine if this is a @type: @id property by checking context
+        try {
+          const mergedContext = mergeContexts(
+            this.clientContext,
+            this.serverContext,
+          );
+          const rawContext = getRawContext(mergedContext);
+
+          // Check both the compact and expanded forms of the path
+          const pathsToCheck = [path];
+
+          // Try to get the expanded form too if different from the compact form
+          try {
+            const expandedPath = this.getExpandedPredicate(path);
+            if (expandedPath && expandedPath !== path) {
+              pathsToCheck.push(expandedPath);
+            }
+          } catch (_expandError) {
+            // Expansion failed, continue with just the original path
+          }
+
+          // Check if any form of the path is defined as @type: @id in context
+          for (const pathToCheck of pathsToCheck) {
+            if (
+              rawContext?.[pathToCheck] &&
+              typeof rawContext[pathToCheck] === 'object' &&
+              rawContext[pathToCheck]['@type'] === '@id'
+            ) {
+              // This is a @type: @id property, return the string ID directly
+              return value['@id'];
+            }
+          }
+        } catch (error) {
+          // If context parsing fails, continue with normal flow
+          console.warn('Context parsing failed in CustomGetter:', error);
+        }
+
+        // If not explicitly @type: @id or context check failed, try to fetch the resource
         if (!this._isResolvableAsRdf(value['@id'])) {
           return value['@id']; // non-RDF URL, return as string
         }
-        return await this.getResource(
-          value['@id'],
-          mergeContexts(this.clientContext, this.serverContext),
-          this.parentId || this.resourceId,
-        ); // return complete resource
-      }
-      if (!value || !value['@id']) return undefined;
+        try {
+          const resource = await this.getResource(
+            value['@id'],
+            mergeContexts(this.clientContext, this.serverContext),
+            this.parentId || this.resourceId,
+          );
 
-      const resource = await this.getResource(
+          // If resource was successfully fetched, return it
+          if (resource !== null) {
+            return resource;
+          }
+        } catch (fetchError) {
+          // Resource fetch failed, fall back to returning the @id string
+          console.warn('Failed to fetch resource:', value['@id'], fetchError);
+        }
+
+        // If resource couldn't be fetched or fetch failed, return the @id string directly
+        // This handles cases where the context isn't available or the fetch fails
+        return value['@id'];
+      }
+
+      if (!this._isResolvableAsRdf(value['@id'])) {
+        return value['@id']; // non-RDF URL, return as string
+      }
+      return await this.getResource(
         value['@id'],
         mergeContexts(this.clientContext, this.serverContext),
         this.parentId || this.resourceId,
-      );
-      this.#store.subscribeResourceTo(this.resourceId, value['@id']);
-      return resource ? await resource[path2.join('.')] : undefined; // return value
+      ); // return complete resource
     }
+    if (!value || !value['@id']) return undefined;
+
+    const resource = await this.getResource(
+      value['@id'],
+      mergeContexts(this.clientContext, this.serverContext),
+      this.parentId || this.resourceId,
+    );
+    this.#store.subscribeResourceTo(this.resourceId, value['@id']);
+    return resource ? await resource[path2.join('.')] : undefined; // return value
   }
 
   /**
@@ -351,14 +366,40 @@ export class CustomGetter {
    * the fetched data is not necessarily merged into this object.
    */
   private async fetchOwnData(forceFetch = false) {
-    const fetched: any = await this.getResource(
-      this.resourceId,
-      { ...this.clientContext, ...this.serverContext },
-      this.parentId,
-      forceFetch,
-    );
+    const context = { ...this.clientContext, ...this.serverContext };
+    const pageOf = this.cacheData?.pageOf;
+    // A page is asked for with its parameters, not to be taken for its container
+    const fetched: any =
+      pageOf === undefined
+        ? await this.getResource(
+            this.resourceId,
+            context,
+            this.parentId,
+            forceFetch,
+          )
+        : await this.#store.getData(
+            pageOf,
+            context,
+            this.parentId,
+            undefined,
+            forceFetch,
+            nonEmpty(this.serverPagination),
+            nonEmpty(this.serverSearch),
+          );
     const data = fetched?.getResourceData?.();
     if (data) this.resource = data;
+  }
+
+  /** True for a cached page or search which no write made outdated */
+  isCurrentPage(): boolean {
+    return this.cacheData?.pageOf !== undefined && !this.cacheData.outdated;
+  }
+
+  /** Mark a page as outdated, false when this is not a current page */
+  outdate(): boolean {
+    if (!this.cacheData || !this.isCurrentPage()) return false;
+    this.cacheData.outdated = true;
+    return true;
   }
 
   static getEmptyResource(

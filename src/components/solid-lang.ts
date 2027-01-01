@@ -4,6 +4,11 @@ import { html, render } from 'lit';
 
 import { StoreService } from '../libs/store/storeService.ts';
 
+/**
+ * Button which changes the language of the components.
+ *
+ * @demo examples/translation.html
+ */
 export const SolidLang = {
   name: 'solid-lang',
   use: [],

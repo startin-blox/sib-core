@@ -800,6 +800,7 @@ interface StoreOptions {
   fetchMethod?: Promise<any>;         // Custom fetch method
   session?: Promise<any>;             // Authentication session
   cacheManager?: CacheManagerInterface; // Custom cache manager
+  readPolicy?: 'network-first' | 'stale-while-revalidate'; // LDP store only
 }
 ```
 
@@ -854,10 +855,27 @@ Each resource is saved with the time it was saved. `cache.getStatus(ref)` tells 
 | Status | Meaning |
 |--------|---------|
 | `fresh` | Saved less than `maxAge` ago: `store.getData(id)` serves it from the cache. |
-| `stale` | Still stored, but older than `maxAge`: `store.getData(id)` fetches it again instead of serving it, and does not merge it into the fetched resource. `cache.get(ref)` still returns it. |
+| `stale` | Still stored, but older than `maxAge`: `store.getData(id)` fetches it again instead of serving it (unless the read policy is `stale-while-revalidate`), and does not merge it into the fetched resource. It is only replaced once the server answered. `cache.get(ref)` still returns it. |
 | `missing` | Not in the cache. |
 
 Only a complete fetch of a resource makes it fresh again. When a resource which is already cached is completed with partial data — an item referenced by a list, for instance — the time of the older data is kept: a list which is loaded often does not keep its items from expiring.
+
+#### Read policy and offline reads
+
+The `readPolicy` option of the LDP store tells how a cached resource is read:
+
+| Policy | Behaviour |
+|--------|-----------|
+| `network-first` (default) | A `fresh` cached resource is served without a request. A missing or `stale` one is fetched. |
+| `stale-while-revalidate` | A cached resource is served at once, even a `stale` one, then fetched again. Components and `store.subscribe` are notified if it changed. |
+
+With both policies, when a request fails (no network, server error, unreadable response), the cached copy answers if there is one, and `store.isStale(id)` returns `true` until a request succeeds. `bindResource` adds `stale: true` to its state. A request with its own `headers` is never answered this way.
+
+A `401`, `403`, `404` or `410` answer is never replaced by cached data: the resource and its pages are removed from the cache. The items of a removed container stay cached under their own ids until they are requested.
+
+After a notification, the resources concerned are not fetched again for 5 seconds, so that data which differs on each response does not loop.
+
+The data stays available offline only with a persistent cache. The application itself (HTML and scripts) is not cached by the store.
 
 #### Containers after a reload
 

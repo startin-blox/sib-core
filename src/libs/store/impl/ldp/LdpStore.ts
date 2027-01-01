@@ -122,6 +122,46 @@ export interface IndexQueryContainer {
   'ldp:contains': any[];
 }
 
+/** A page or a search of a container, asked to the server */
+interface PageRequest {
+  /** Id asked for, without the page and search parameters */
+  id: string;
+  /** Cache key of the request: the id with its parameters */
+  key: string;
+  /** Absolute IRI which is fetched */
+  iri: string;
+  parentId?: string;
+}
+
+/** Answers which forbid to serve the cached copy of a resource */
+const REFUSED_STATUSES = [401, 403, 404, 410];
+
+/**
+ * After a refresh told the components about a change, what they read again is
+ * not refreshed again during this time: data which differs on each response
+ * would otherwise be fetched in a loop.
+ */
+const REVALIDATION_PAUSE = 5000;
+
+/** How a fetched graph takes the place of the cached one */
+interface Refresh {
+  /** The fetched resource replaces the cached one instead of being merged */
+  replace: boolean;
+  /** Filled with the keys whose cached data changed */
+  changed?: Set<string>;
+}
+
+/** Comparable form of cached data, whatever the order of its properties */
+const snapshot = (resource: any): string | undefined =>
+  JSON.stringify(resource?.getResourceData?.(), (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort())
+      : value,
+  );
+
+/** Subscription under which every cached page is listed */
+const ALL_PAGES = '*';
+
 // Proxy of each cached data object, so that an in-memory cache, which returns
 // the same object on each read, always gives the same proxy.
 const proxies = new WeakMap<object, any>();
@@ -130,6 +170,7 @@ export class LdpStore implements IStore<Resource> {
   cache: CacheManagerInterface;
   subscriptionIndex: Map<string, any>; // index of all the containers per resource
   subscriptionVirtualContainersIndex: Map<string, any>; // index of all the containers per resource
+  private pageIndex = new Map<string, any>(); // cached pages per container
   loadingList: Set<string>;
   readonly subscriptions = new Subscriptions();
   headers: object;
@@ -147,9 +188,16 @@ export class LdpStore implements IStore<Resource> {
    * anymore without losing what was already loaded.
    */
   private _dataRequested = false;
+  private readPolicy: ReadPolicy;
+  private staleKeys = new Set<string>(); // cached data which is out of date
+  private revalidating = new Set<string>();
+  private revalidationPauses = new Map<string, number>();
+  /** Number of writes and removals: a refresh started before one is dropped */
+  private invalidations = 0;
 
   constructor(private storeOptions: StoreOptions) {
     this._session = this.storeOptions.session;
+    this.readPolicy = this.storeOptions.readPolicy ?? 'network-first';
     this.cache = this.storeOptions.cacheManager ?? new InMemoryCacheManager();
     this.subscriptionIndex = new Map();
     this.subscriptionVirtualContainersIndex = new Map();
@@ -282,6 +330,10 @@ export class LdpStore implements IStore<Resource> {
       this.cleanupAuth = undefined;
       applied.add('fetchMethod');
     }
+    if (options.readPolicy) {
+      this.readPolicy = options.readPolicy;
+      applied.add('readPolicy');
+    }
     if (options.session) {
       this._session = options.session;
       applied.add('session');
@@ -329,6 +381,8 @@ export class LdpStore implements IStore<Resource> {
     // A persistent cache is slow enough for another call to load the resource
     // while the cache is checked: get its result, not to fetch it a second time
     let loaded: { resource: any } | undefined;
+    // The cached resource is too old: the fetched one replaces it
+    let expired = false;
     const onReady = this.resolveResource(loadKey, resource => {
       loaded = { resource };
     });
@@ -336,14 +390,32 @@ export class LdpStore implements IStore<Resource> {
     try {
       if (localData == null && !this.loadingList.has(loadKey)) {
         const status = await this.getCacheStatus(key);
-        if (status === 'stale') {
-          // Expired: fetch it again, and do not merge its content into the
-          // fetched resource, which would keep properties removed meanwhile.
-          await this.cache.delete(key);
-        } else if (status === 'fresh') {
-          const resource = await this.get(key);
-          if (resource?.isFullResource?.() && !forceFetch)
-            return await resource; // if resource is not complete, re-fetch it
+        // Kept until the answer of the server: it is served if there is none
+        expired = status === 'stale';
+        const revalidate =
+          this.readPolicy === 'stale-while-revalidate' &&
+          !forceFetch &&
+          !headers &&
+          !this._isLocalId(id);
+        if (status === 'fresh' || (expired && revalidate)) {
+          const resource: any = await this.get(key);
+          // A page must be one, and must not be older than the last write
+          const usable = key === id || resource?.isCurrentPage?.();
+          // if resource is not complete, re-fetch it
+          if (resource?.isFullResource?.() && usable && !forceFetch) {
+            if (revalidate) {
+              this._revalidate(
+                id,
+                key,
+                context ?? resource.clientContext,
+                parentId,
+                serverPagination,
+                serverSearch,
+                expired,
+              );
+            }
+            return await resource;
+          }
         }
       }
     } catch (error) {
@@ -366,7 +438,7 @@ export class LdpStore implements IStore<Resource> {
         }
 
         // Generate proxy
-        let clientContext = await this.contextParser.parse(
+        const clientContext = await this.contextParser.parse(
           getRawContext(context),
         );
 
@@ -396,14 +468,16 @@ export class LdpStore implements IStore<Resource> {
             failure = error;
           }
         if (!resource) {
+          const cached = headers ? null : await this._fallback(key, failure);
           this.loadingList.delete(loadKey);
           platform.events.dispatchEvent(
             new CustomEvent('resourceReady', {
               detail: {
                 id: loadKey,
-                resource: null,
+                resource: cached,
                 fetchedResource: null,
-                error: failure,
+                error: cached ? undefined : failure,
+                stale: !!cached,
                 store: this,
               },
             }),
@@ -411,30 +485,17 @@ export class LdpStore implements IStore<Resource> {
           return;
         }
 
-        const rawCtx = resource['@context'] || base_context;
-        const normalizedRawContext: JSONLDContextParser.JsonLdContextNormalized =
-          await this.contextParser.parse(
-            Array.isArray(rawCtx) ? rawCtx : [rawCtx],
-          );
-
-        if (resource)
-          clientContext = normalizeContext(
-            mergeContexts(clientContext, normalizedRawContext),
-          );
-
-        const serverContext = await this.contextParser.parse([
-          resource['@context'] || base_context,
-        ]);
-
-        // Cache proxy
-        await this.cacheGraph(
+        await this._cacheFetched(
           resource,
           clientContext,
-          serverContext,
-          parentId ? parentId : key,
+          id,
+          key,
+          parentId,
           serverPagination,
           serverSearch,
+          { replace: expired },
         );
+        this.staleKeys.delete(key);
         this.loadingList.delete(loadKey);
         const finalResource = await this.get(key);
         platform.events.dispatchEvent(
@@ -451,21 +512,206 @@ export class LdpStore implements IStore<Resource> {
         // Context parsing or caching failed: settle like a failed fetch does,
         // so that the callers and the loading list never stay stuck
         console.error(id, error);
+        const cached = headers ? null : await this._fallback(key, error);
         this.loadingList.delete(loadKey);
         platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
             detail: {
               id: loadKey,
-              resource: null,
+              resource: cached,
               fetchedResource: null,
-              error,
+              error: cached ? undefined : error,
+              stale: !!cached,
               store: this,
             },
           }),
         );
-        resolve(null);
+        resolve(cached);
       }
     });
+  }
+
+  /**
+   * Cache a fetched graph, with the context of the application completed by
+   * the one of the server
+   */
+  private async _cacheFetched(
+    resource: any,
+    context: JSONLDContextParser.JsonLdContextNormalized,
+    id: string,
+    key: string,
+    parentId: string | undefined,
+    serverPagination: ServerPaginationOptions | undefined,
+    serverSearch: ServerSearchOptions | undefined,
+    refresh: Refresh,
+  ) {
+    const rawCtx = resource['@context'] || base_context;
+    const normalizedRawContext: JSONLDContextParser.JsonLdContextNormalized =
+      await this.contextParser.parse(Array.isArray(rawCtx) ? rawCtx : [rawCtx]);
+    const clientContext = normalizeContext(
+      mergeContexts(context, normalizedRawContext),
+    );
+    const serverContext = await this.contextParser.parse([
+      resource['@context'] || base_context,
+    ]);
+
+    // Without an @id, the fetched resource cannot be told apart in the graph
+    if (refresh.replace && !(resource['@id'] || resource.id) && key === id)
+      await this.cache.delete(key);
+
+    // Cache proxy
+    await this.cacheGraph(
+      resource,
+      clientContext,
+      serverContext,
+      parentId ? parentId : key,
+      serverPagination,
+      serverSearch,
+      key === id
+        ? undefined
+        : this._pageRequest(id, key, clientContext, parentId),
+      refresh,
+    );
+  }
+
+  /**
+   * Cached resource which answers a failed request, marked as stale. There is
+   * none when the server refused the resource or said it does not exist.
+   * @param key - cache key of the request
+   * @param failure - why the request failed
+   */
+  private async _fallback(key: string, failure: any): Promise<any> {
+    if (!failure || REFUSED_STATUSES.includes(failure.status)) return null;
+    try {
+      const resource: any = await this.get(key);
+      const data = resource?.getResourceData?.();
+      // A resource which is only referenced was never seen
+      const permissions = resource?.getExpandedPredicate?.('permissions');
+      const seen =
+        data && Object.keys(data).some(p => p !== '@id' && p !== permissions);
+      if (!seen) return null;
+      this.staleKeys.add(key);
+      return resource;
+    } catch (error) {
+      console.error(key, error);
+      return null;
+    }
+  }
+
+  /**
+   * Fetch again a resource which was answered from the cache, and notify the
+   * components when it changed, disappeared, or became stale or up to date
+   */
+  private async _revalidate(
+    id: string,
+    key: string,
+    context: object | [] | undefined,
+    parentId?: string,
+    serverPagination?: ServerPaginationOptions,
+    serverSearch?: ServerSearchOptions,
+    expired = false,
+  ) {
+    if (this.revalidating.has(key)) return;
+    if (Date.now() < (this.revalidationPauses.get(key) ?? 0)) return;
+    this.revalidating.add(key);
+    // Before the first `await`: the caller must see it with the answer
+    if (expired) this.staleKeys.add(key);
+    const started = this.invalidations;
+    const wasStale = this.isStale(key);
+    const changed = new Set<string>();
+    let failure: any;
+    try {
+      const clientContext = await this.contextParser.parse(
+        getRawContext(context),
+      );
+      const resource = await this.fetchData(
+        id,
+        clientContext,
+        parentId,
+        serverPagination,
+        serverSearch,
+        undefined,
+        error => {
+          failure = error;
+        },
+      );
+      if (resource) {
+        // A write, a removal or a logout made meanwhile wins over this answer
+        if (started !== this.invalidations || !(await this.cache.has(key)))
+          return;
+        await this._cacheFetched(
+          resource,
+          clientContext,
+          id,
+          key,
+          parentId,
+          serverPagination,
+          serverSearch,
+          { replace: true, changed },
+        );
+        this.staleKeys.delete(key);
+      }
+    } catch (error) {
+      console.error(id, error);
+      failure = error;
+    } finally {
+      this.revalidating.delete(key);
+    }
+
+    try {
+      if (failure) await this._fallback(key, failure);
+      // Refused or gone: `fetchData` removed it
+      if (!(await this.cache.has(key))) changed.add(key);
+      if (changed.size === 0 && wasStale === this.isStale(key)) return;
+
+      const ids = new Set([id, key, ...changed]);
+      for (const changedId of [...ids]) {
+        for (const containerId of await this._getSubscribers(
+          'container',
+          changedId,
+        ))
+          ids.add(containerId);
+      }
+      for (const notified of ids)
+        this.revalidationPauses.set(notified, Date.now() + REVALIDATION_PAUSE);
+      this.notifyResources([...ids]);
+    } catch (error) {
+      console.error(id, error);
+    }
+  }
+
+  /**
+   * Remove from the cache a resource the server refused or does not have
+   * @param refs - the ids it can be cached under
+   */
+  private async _removeRefused(refs: string[]) {
+    try {
+      await this._queueWrite(async () => {
+        for (const ref of new Set(refs)) await this.clearCache(ref);
+      });
+    } catch (error) {
+      console.error(refs[0], error);
+    }
+  }
+
+  /**
+   * Tells whether the cached data of a resource is out of date: its last
+   * request failed, or it expired and is being fetched again.
+   *
+   * @param id - id of the resource
+   */
+  isStale(
+    id: string,
+    serverPagination?: ServerPaginationOptions,
+    serverSearch?: ServerSearchOptions,
+  ): boolean {
+    if (serverPagination) {
+      id = appendServerPaginationToIri(id, serverPagination);
+    }
+    if (serverSearch) {
+      id = appendServerSearchToIri(id, serverSearch);
+    }
+    return this.staleKeys.has(id);
   }
 
   subscribe(id: string, callback: StoreSubscriber): () => void {
@@ -550,10 +796,18 @@ export class LdpStore implements IStore<Resource> {
       method: 'GET',
       headers: requestHeaders,
       credentials: 'include',
-    }).then(response => {
+    }).then(async response => {
       if (!response.ok) {
-        if (response.status !== 404 && response.status !== 410)
-          onFailure?.(new Error(`HTTP ${response.status}`));
+        const { status } = response;
+        if (REFUSED_STATUSES.includes(status)) {
+          let key = id;
+          if (serverPagination)
+            key = appendServerPaginationToIri(key, serverPagination);
+          if (serverSearch) key = appendServerSearchToIri(key, serverSearch);
+          await this._removeRefused([key, id, iri]);
+        }
+        if (status !== 404 && status !== 410)
+          onFailure?.(Object.assign(new Error(`HTTP ${status}`), { status }));
         return;
       }
       const contentType = (
@@ -578,6 +832,7 @@ export class LdpStore implements IStore<Resource> {
    * @param parentId - id of the parent caller
    * @param serverPagination - Server pagination query params
    * @param serverSearch - Server search query params
+   * @param page - the request, when it is the one of a page or a search
    */
   async cacheGraph(
     resources: any,
@@ -586,6 +841,8 @@ export class LdpStore implements IStore<Resource> {
     parentId: string,
     serverPagination?: ServerPaginationOptions,
     serverSearch?: ServerSearchOptions,
+    page?: PageRequest,
+    refresh?: Refresh,
   ) {
     this._dataRequested = true;
     // Flatten and compact the graph, which is an issue with large containers having child permissions serialized
@@ -603,12 +860,19 @@ export class LdpStore implements IStore<Resource> {
       parentContext,
       this,
     );
-    await this.cache.linkUrlWithId(parentId, this._toCacheData(emptyResource));
+    const emptyData: any = this._toCacheData(emptyResource);
+    if (!page) await this.cache.linkUrlWithId(parentId, emptyData);
+    // The URL of a page must not lead to the container, which is only created
+    // when missing: what is cached for it is not replaced by an empty resource
+    else if (emptyData['@id'] && !(await this.cache.has(emptyData['@id'])))
+      await this.cache.set(emptyData['@id'], emptyData, { partial: true });
     const compactedResources: any[] = await flattenAndCompact(resources);
     // Only the fetched resource itself is a complete fetch: the other nodes of
     // the graph are partial data merged into what is cached, which must not
     // make an older copy fresh again.
     const fetchedId = resources['@id'] || resources.id;
+    const expandedFetchedId =
+      fetchedId && normalizeContext(parentContext as any).expandTerm(fetchedId);
 
     for (const resource of compactedResources) {
       const id = resource['@id'] || resource.id;
@@ -649,10 +913,22 @@ export class LdpStore implements IStore<Resource> {
       if (resourceProxy.isContainer())
         await this.subscribeChildren(resourceProxy, id);
 
+      const isFetched = id === fetchedId || id === expandedFetchedId;
+      if (page && isFetched) {
+        const before = refresh?.changed && snapshot(await this.get(page.key));
+        await this._cachePage(page, id, resourceProxy);
+        if (before !== (refresh?.changed && snapshot(resourceProxy)))
+          refresh?.changed?.add(page.key);
+        continue;
+      }
+
+      const replace = !!(refresh?.replace && fetchedId && isFetched);
       await this._mergeIntoCache(
         key,
         resourceProxy,
-        !fetchedId || id !== fetchedId,
+        !replace && (!fetchedId || id !== fetchedId),
+        replace,
+        refresh?.changed,
       );
     }
   }
@@ -692,20 +968,90 @@ export class LdpStore implements IStore<Resource> {
    * @param resourceProxy
    * @param partial - the resource is partial data merged into the cached one,
    * and must not make it fresh again
+   * @param replace - the cached resource is replaced instead of merged
+   * @param changed - filled with the key when the cached data changes
    */
   private _mergeIntoCache(
     key: string,
     resourceProxy: any,
     partial = false,
+    replace = false,
+    changed?: Set<string>,
   ): Promise<void> {
-    const merge = this.mergeQueue.then(async () => {
+    return this._queueWrite(async () => {
       const cached: any = await this.get(key);
-      cached?.merge(resourceProxy);
+      const before = changed && snapshot(cached);
+      const merged = replace ? undefined : cached;
+      merged?.merge(resourceProxy);
       // Save again: a persistent cache does not see changes made in memory
-      await this.cacheResource(key, cached ?? resourceProxy, { partial });
+      await this.cacheResource(key, merged ?? resourceProxy, { partial });
+      if (changed && before !== snapshot(merged ?? resourceProxy))
+        changed.add(key);
     });
-    this.mergeQueue = merge.catch(() => undefined);
-    return merge;
+  }
+
+  private _queueWrite(write: () => Promise<void>): Promise<void> {
+    const done = this.mergeQueue.then(write);
+    this.mergeQueue = done.catch(() => undefined);
+    return done;
+  }
+
+  private _pageRequest(
+    id: string,
+    key: string,
+    context: JSONLDContextParser.JsonLdContextNormalized,
+    parentId?: string,
+  ): PageRequest {
+    const base = this._getAbsoluteIri(id, context, parentId ?? '');
+    return { id, key, iri: base + key.slice(id.length), parentId };
+  }
+
+  /**
+   * Cache a page apart from its container and from the other pages. It replaces
+   * the previous one, and is listed to be found when its container changes.
+   * @param page - the request of the page
+   * @param id - `@id` given by the server
+   * @param resourceProxy - the page
+   */
+  private async _cachePage(page: PageRequest, id: string, resourceProxy: any) {
+    const data = resourceProxy.toCacheData();
+    const serverIri = this._getAbsoluteIri(id, null, '');
+    // A server can give the same @id to every page: the page is then cached
+    // under the key of its request
+    if (serverIri !== page.iri) data['@id'] = page.key;
+    data.pageOf = page.id;
+
+    const containers = [
+      ALL_PAGES,
+      serverIri,
+      this._getAbsoluteIri(page.id, null, page.parentId ?? ''),
+      this._getAbsoluteIri(data.resourceId, null, ''),
+    ];
+    const links = [...new Set(containers)].map(resourceId => ({
+      kind: 'page' as const,
+      resourceId,
+      subscriberId: data['@id'],
+    }));
+    for (const { resourceId, subscriberId } of links)
+      this._addSubscription(this.pageIndex, resourceId, subscriberId);
+    await this.cache.addSubscriptions?.(links);
+
+    await this._queueWrite(() => this.cacheResource(page.key, resourceProxy));
+  }
+
+  /**
+   * After a write, no cached page can be trusted: an item may have entered or
+   * left any of them. They stay readable, but `getData` fetches them again.
+   */
+  private async _outdatePages() {
+    this.invalidations++;
+    for (const id of await this._getSubscribers('page', ALL_PAGES)) {
+      await this._queueWrite(async () => {
+        const page: any = await this.get(id);
+        if (page?.outdate?.())
+          await this.cacheResource(id, page, { partial: true });
+      }).catch(error => console.warn(id, error)); // the write itself was made
+    }
   }
 
   /**
@@ -800,6 +1146,7 @@ export class LdpStore implements IStore<Resource> {
     return this._fetch(method, resource, id, bypassLoadingList).then(
       async response => {
         if (response.ok) {
+          await this._outdatePages();
           if (!skipFetch) {
             if (method !== '_LOCAL') {
               await this.clearCache(expandedId);
@@ -958,6 +1305,8 @@ export class LdpStore implements IStore<Resource> {
    */
   async clearCache(id: string): Promise<void> {
     this._dataRequested = true;
+    this.invalidations++;
+    this.staleKeys.delete(id);
     if (await this.cache.has(id)) {
       // For federation, clear each source
       const resource = await this.get(id);
@@ -971,6 +1320,10 @@ export class LdpStore implements IStore<Resource> {
 
       await this.cache.delete(id);
     }
+    // The pages of a container are removed with it
+    const iri = this._getAbsoluteIri(id, null, '');
+    for (const pageId of await this._getSubscribers('page', iri))
+      await this.cache.delete(pageId);
   }
 
   /**
@@ -1058,6 +1411,8 @@ export class LdpStore implements IStore<Resource> {
     );
 
     if (deleted.ok) {
+      await this._outdatePages();
+      this.staleKeys.delete(expandedId);
       await this.cache.delete(expandedId);
       // Not published to the components, which do not expect it
       this.subscriptions.notify([expandedId]);
@@ -1162,9 +1517,11 @@ export class LdpStore implements IStore<Resource> {
     resourceId: string,
     subscriberId: string,
   ) {
-    index.set(resourceId, [
-      ...new Set([...(index.get(resourceId) || []), subscriberId]),
-    ]);
+    // The list is not copied: many resources can link to the same one
+    const subscribers = index.get(resourceId);
+    if (!subscribers) index.set(resourceId, [subscriberId]);
+    else if (!subscribers.includes(subscriberId))
+      subscribers.push(subscriberId);
   }
 
   /** Save a link in the cache, when it is able to keep it after a reload */
@@ -1187,15 +1544,18 @@ export class LdpStore implements IStore<Resource> {
     kind: CacheSubscriptionKind,
     resourceId: string,
   ): Promise<string[]> {
-    const index =
-      kind === 'container'
-        ? this.subscriptionIndex
-        : this.subscriptionVirtualContainersIndex;
+    const index = {
+      container: this.subscriptionIndex,
+      virtualContainer: this.subscriptionVirtualContainersIndex,
+      page: this.pageIndex,
+    }[kind];
     let saved: string[] = [];
     try {
       saved = (await this.cache.getSubscribers?.(kind, resourceId)) ?? [];
     } catch (error) {
-      console.error(resourceId, error);
+      // Without the saved pages, the ones known by this instance are handled
+      const log = kind === 'page' ? console.warn : console.error;
+      log(resourceId, error);
     }
     return [...new Set<string>([...(index.get(resourceId) || []), ...saved])];
   }

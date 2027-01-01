@@ -81,7 +81,7 @@ When loaded via a `<script>` tag, the store is also accessible via the `window.s
 <solid-form data-src="https://example.org/users/1/" fields="name"></solid-form>
 ```
 
-The Mixin API, the core architecture and the Widgets API are documented in [docs/components.md](./docs/components.md).
+The Mixin API, the core architecture and the Widgets API are documented in [docs/component-api.md](./docs/component-api.md). The [catalogue of the components](./docs/components.md) lists their attributes, events and widgets.
 
 ## Contributing
 

@@ -6,6 +6,11 @@ import { StoreType } from '../libs/store/shared/types.ts';
 import { AttributeBinderMixin } from '../mixins/attributeBinderMixin.ts';
 import { WidgetMixin } from '../mixins/widgetMixin.ts';
 
+/**
+ * Lists the assets of an Eclipse Dataspace Connector.
+ *
+ * @demo examples/edc/assets-display.html
+ */
 export const EdcAssetsDisplay = {
   name: 'edc-assets-display',
   use: [WidgetMixin, AttributeBinderMixin],
