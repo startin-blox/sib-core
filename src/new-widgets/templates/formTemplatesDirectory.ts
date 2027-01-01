@@ -261,6 +261,7 @@ export const formTemplates = {
           <label>
             <input type="checkbox"
               value="${key}"
+              ?checked=${attributes.values.includes(key)}
             /> <span>${val}</span>
           </label>
         `,
@@ -311,6 +312,7 @@ export const formTemplates = {
         name=${ifDefined(attributes.name)}
         data-id=${ifDefined(attributes.id)}
         range=${ifDefined(attributes.range)}
+        enum=${ifDefined(attributes.enum)}
         values=${ifDefined(attributes.values)}
         option-label=${ifDefined(attributes.optionLabel)}
         option-value=${ifDefined(attributes.optionValue)}

@@ -31,6 +31,10 @@ const MultipleFormMixin = {
       type: String,
       default: '',
     },
+    enum: {
+      type: String,
+      default: '',
+    },
     addClass: {
       type: String,
       default: undefined,
@@ -74,21 +78,30 @@ const MultipleFormMixin = {
     };
   },
   setDataSrc(value: string, listValueTransformations: PostProcessorRegistry) {
-    if (value && value !== this.dataSrc) {
-      try {
-        if (Array.isArray(JSON.parse(value))) {
-          this.setValue(JSON.parse(value));
-        }
-      } catch {
-        //FIXME: Awful trick to handle both resource @ids as value and serialized arrays values
-        this.dataSrc = value;
+    let list: any[] | undefined;
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {}
+    // a plain list which was displayed can become empty
+    if (!value && this.displayedList) list = [];
+
+    if (list) {
+      if (value !== this.displayedList && this.widget) {
+        this.updateWidgets(list.map(item => item?.['@id'] ?? String(item)));
+        this.displayedList = value;
       }
+    } else if (value && value !== this.dataSrc) {
+      //FIXME: Awful trick to handle both resource @ids as value and serialized arrays values
+      this.dataSrc = value;
     }
 
     const nextProcessor = listValueTransformations.shift();
     if (nextProcessor) nextProcessor(value, listValueTransformations);
   },
   async populate() {
+    // the items of a plain list come from `value`, not from a resource
+    if (this.displayedList && !this.dataSrc) return this.planRender();
     const resources = await this.resource?.['listPredicate'];
     this.populatedSrc = this.dataSrc;
     this.updateWidgets(
@@ -176,6 +189,7 @@ const MultipleFormMixin = {
       value: value,
       range: this.range,
       class: this.widget,
+      ...(this.enum && { enum: this.enum }),
     };
     for (const name of Object.keys(attributes)) {
       if (typeof attributes[name] === 'boolean')
