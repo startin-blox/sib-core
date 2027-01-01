@@ -385,7 +385,12 @@ export class LdpStore implements IStore<Resource> {
           this.loadingList.delete(key);
           platform.events.dispatchEvent(
             new CustomEvent('resourceReady', {
-              detail: { id: key, resource: null, fetchedResource: null },
+              detail: {
+                id: key,
+                resource: null,
+                fetchedResource: null,
+                store: this,
+              },
             }),
           );
           return;
@@ -423,6 +428,7 @@ export class LdpStore implements IStore<Resource> {
               id: key,
               resource: finalResource,
               fetchedResource: resource,
+              store: this,
             },
           }),
         );
@@ -433,7 +439,12 @@ export class LdpStore implements IStore<Resource> {
         this.loadingList.delete(key);
         platform.events.dispatchEvent(
           new CustomEvent('resourceReady', {
-            detail: { id: key, resource: null, fetchedResource: null },
+            detail: {
+              id: key,
+              resource: null,
+              fetchedResource: null,
+              store: this,
+            },
           }),
         );
         resolve(null);
@@ -1180,14 +1191,16 @@ export class LdpStore implements IStore<Resource> {
   }
 
   /**
-   * Resolve a resource
+   * Resolve a resource loaded by this store. The `resourceReady` events of all
+   * the stores share their target: the ones of the others are ignored, they
+   * answer the same address with their own fetch method.
    * @param id - id of the resource to resolve
    * @param resolve - callback function
    * @returns handler function
    */
   resolveResource = (id: string, resolve) => {
     const handler = event => {
-      if (event.detail.id === id) {
+      if (event.detail.store === this && event.detail.id === id) {
         if (event.detail.resource) {
           resolve(event.detail.resource);
         } else {
