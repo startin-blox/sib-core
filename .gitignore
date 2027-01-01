@@ -11,3 +11,4 @@ cypress/downloads
 .npm
 .env
 CLAUDE.md
+/examples/node-dcat/catalogue*.jsonld

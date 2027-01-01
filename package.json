@@ -34,7 +34,8 @@
     "test": "node server.js --test",
     "test:node": "node --test \"test/node/*.test.mjs\"",
     "cypress": "node server.js --test-ui",
-    "cypress:open": "cypress open"
+    "cypress:open": "cypress open",
+    "example:node-dcat": "node examples/node-dcat/generate.mjs && node examples/node-dcat/benchmark.mjs"
   },
   "repository": {
     "type": "git",
