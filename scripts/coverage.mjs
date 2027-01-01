@@ -1,5 +1,5 @@
 // Measures which parts of src/ the specs execute, and writes docs/coverage.md.
-// Usage: node scripts/coverage.mjs [--shards=4] [spec...]
+// Usage: node scripts/coverage.mjs [spec...]
 //
 // The specs run in coverage/work, a copy of the repository whose src/ is
 // instrumented and whose dist/ is built from it: the normal test run, which
@@ -21,9 +21,6 @@ const root = path.resolve(
 const work = path.join(root, 'coverage', 'work');
 const report = path.join(root, 'docs', 'coverage.md');
 const args = process.argv.slice(2);
-const shards = Number(
-  args.find(arg => arg.startsWith('--shards='))?.slice(9) ?? 1,
-);
 const dirs = ['cypress/e2e/unit', 'cypress/e2e/e2e'];
 const toPosix = file => file.split(path.sep).join('/');
 const sourceFiles = dir =>
@@ -37,7 +34,8 @@ const sourceFiles = dir =>
           : [],
     );
 
-let specs = args.filter(arg => !arg.startsWith('--'));
+const chosen = args.filter(arg => !arg.startsWith('--'));
+let specs = chosen;
 if (specs.length === 0)
   specs = dirs.flatMap(dir =>
     fs
@@ -45,10 +43,6 @@ if (specs.length === 0)
       .filter(file => file.endsWith('.cy.ts'))
       .map(file => `${dir}/${file}`),
   );
-// Largest first, dealt in turn, so the shards take a similar time.
-specs = specs.sort(
-  (a, b) => fs.statSync(b).size - fs.statSync(a).size || a.localeCompare(b),
-);
 
 // 1. A copy of the repository, without what a run rebuilds or never reads.
 const skipped = [
@@ -101,8 +95,8 @@ const build = spawnSync(
 );
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-// 4. Each shard runs its specs against its own server. The support file of
-//    the coverage posts what the specs execute to the collector below.
+// 4. The specs run against the server of the copy. The support file of the
+//    coverage posts what they execute to the collector below.
 const collected = path.join(work, '.nyc_output');
 fs.mkdirSync(collected, { recursive: true });
 const collector = http.createServer((request, response) => {
@@ -128,8 +122,7 @@ const collector = http.createServer((request, response) => {
 await new Promise(resolve => collector.listen(0, '127.0.0.1', resolve));
 const coverageUrl = `http://127.0.0.1:${collector.address().port}`;
 
-const runShard = async list => {
-  if (list.length === 0) return 0;
+const run = async list => {
   const server = spawn(process.execPath, ['server.js'], {
     cwd: work,
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -171,10 +164,7 @@ const runShard = async list => {
   return status ?? 1;
 };
 
-const dealt = Array.from({ length: shards }, (_, index) =>
-  specs.filter((_, index2) => index2 % shards === index),
-);
-const statuses = await Promise.all(dealt.map(runShard));
+const status = await run(specs);
 collector.close();
 
 // 5. The coverage of every window the specs used, one file per window.
@@ -243,7 +233,7 @@ const store = files
   .sort((a, b) => b.uncovered - a.uncovered || a.file.localeCompare(b.file))
   .slice(0, 10);
 
-const failed = statuses.filter(status => status !== 0).length;
+const failed = status === 0 ? 0 : 1;
 const docs = [
   '# Coverage of the specs',
   '',
@@ -254,7 +244,6 @@ const docs = [
   '```sh',
   'npm install',
   'npm run test:coverage                                  # every spec',
-  'npm run test:coverage -- --shards=4                    # the same specs, in parallel',
   'npm run test:coverage -- cypress/e2e/unit/store.cy.ts  # a few specs',
   '```',
   '',
@@ -265,7 +254,7 @@ const docs = [
   '',
   '## What was measured',
   '',
-  `- ${specs.length} specs: the specs of \`cypress/e2e/unit\` and \`cypress/e2e/e2e\`.`,
+  `- ${specs.length} specs of \`cypress/e2e/unit\` and \`cypress/e2e/e2e\`${chosen.length === 0 ? '' : `: ${chosen.join(', ')}`}.`,
   '- The unit specs import `src/` directly; the pages of the e2e specs load the',
   '  `dist/` build of the same instrumented `src/`.',
   '- Statements, functions and branches of every file of `src/`, in percent.',
